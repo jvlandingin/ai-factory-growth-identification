@@ -114,7 +114,7 @@ TAFGS = (Moat Score × Margin Score) × Growth CAGR × (1 - Risk Discount)
 
 ## Key Files to Create/Modify
 
-1.  \*\*\_targets.R\*\* - Replace placeholder with full pipeline
+1.  **\_targets.R** - Replace placeholder with full pipeline
 2.  **R/agents/agent_definitions.R** - Define 8 agents with instructions
 3.  **R/agents/lead_agent_setup.R** - LeadAgent + cross-validation
 4.  **R/agents/agent_tools.R** - `run_*_agent()` wrappers
@@ -132,10 +132,15 @@ packages <- c(
   "targets", "tarchetypes",           # Pipeline
   "mini007", "ellmer",                # Multi-agent
   "tidyverse", "tidyquant",           # Data
+  "httr2",                            # FMP API client
   "quarto", "gt", "ggplot2",          # Reporting
-  "jsonlite", "httr2", "R6", "glue"   # Utilities
+  "jsonlite", "R6", "glue"            # Utilities
 )
 ```
+
+**Environment Variables Required:**
+- `GOOGLE_API_KEY` - For Google Gemini LLM
+- `FMP_API_KEY` - For Financial Modeling Prep API (free at https://financialmodelingprep.com)
 
 ------------------------------------------------------------------------
 
@@ -148,11 +153,30 @@ packages <- c(
 -   Create `R/agents/agent_definitions.R` (all 8 agents)
 -   Create `R/agents/lead_agent_setup.R`
 
-### Phase 2: Data Layer
+### Phase 2: Data Layer ✅ **COMPLETE**
 
--   Implement `R/data/financial_metrics.R` (tidyquant wrappers)
--   Implement `R/data/company_universe.R`
--   Test data fetching
+**Status:** Completed February 7, 2026
+
+**Changes from Original Plan:**
+- ~~Yahoo Finance via tidyquant~~ → **Financial Modeling Prep API** (Yahoo deprecated financial statements)
+- Created new `R/data/fmp_client.R` for FMP API integration
+- Updated `R/data/financial_metrics.R` to use FMP + tidyquant hybrid approach
+- `R/data/company_universe.R` implemented and tested
+
+**Deliverables:**
+-   ✅ `R/data/fmp_client.R` - Custom FMP API client (stable endpoints)
+-   ✅ `R/data/financial_metrics.R` - Updated for FMP annual data structure
+-   ✅ `R/data/company_universe.R` - Company identification and enrichment
+-   ✅ Comprehensive test suite in `tests/`
+-   ✅ Data source: FMP API (250 calls/day free tier, sufficient for 30-50 companies)
+
+**Test Results:**
+- Operating Margin extraction: ✅ Working
+- Revenue CAGR calculation: ✅ Working
+- Market Cap calculation: ✅ Working
+- Multi-company batch fetching: ✅ Working
+
+**Documentation:** See `resources/phase2_completion_report.md` for full details
 
 ### Phase 3: Scoring Engine
 
@@ -193,7 +217,10 @@ packages <- c(
 ## Configuration Choices
 
 -   **LLM Provider:** Google Gemini (`chat_google()` from ellmer)
--   **Financial Data:** tidyquant only (Yahoo Finance - free)
+-   **Financial Data:** Financial Modeling Prep API + tidyquant
+    -   FMP: Income statements, balance sheets (free tier: 250 calls/day)
+    -   tidyquant: Stock prices (Yahoo Finance - still works)
+    -   ~~Note: Yahoo Finance financial statements deprecated as of 2026~~
 -   **HITL Mode:** Yes - pipeline pauses at validation steps for manual review
 
 ------------------------------------------------------------------------

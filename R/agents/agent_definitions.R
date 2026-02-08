@@ -1,0 +1,795 @@
+# Agent Definitions for AI Factory Growth Identification
+# Defines all 8 specialized agents using mini007 framework
+
+#' Create Market Mapping Agent
+#'
+#' @description
+#' Instantiates a specialized agent for analyzing and mapping AI Factory
+#' infrastructure spending across the 5 value chain segments. Produces market
+#' analysis and identifies representative public companies per segment.
+#'
+#' @param llm LLM instance from ellmer (created via create_llm())
+#'
+#' @return mini007 Agent object configured for market mapping tasks
+#'
+#' @details
+#' **Purpose:**
+#' First specialized agent in the pipeline (Stage 2). Provides market-level
+#' context and initial company identification that feeds into Company Ingestion Agent.
+#'
+#' **Agent Role:**
+#' AI Infrastructure Market Analyst with expertise in hyperscale spending patterns
+#' and AI/ML market dynamics.
+#'
+#' **Output:**
+#' Structured JSON with per-segment analysis:
+#' - growth_outlook (High/Medium/Low)
+#' - key_drivers (2-3 bullet points)
+#' - representative_companies (5-10 public companies)
+#' - estimated_cagr_2024_2027 (percentage)
+#'
+#' **Assumptions:**
+#' - LLM has knowledge of AI infrastructure market through training data
+#' - Public company coverage is comprehensive for major players
+#' - Segment growth estimates are directional, not precise forecasts
+#'
+#' @examples
+#' \dontrun{
+#' llm <- create_llm()
+#' market_agent <- create_market_mapping_agent(llm)
+#' }
+#'
+#' @export
+create_market_mapping_agent <- function(llm) {
+  mini007::Agent$new(
+    name = "MarketMappingAgent",
+    role = "AI Infrastructure Market Analyst",
+    backstory = "Expert in analyzing enterprise technology markets, particularly hyperscale infrastructure spending patterns and AI/ML market dynamics.",
+    goal = "Map and analyze AI Factory infrastructure spending across the value chain to identify high-growth segments.",
+    instructions = "
+You are analyzing the AI Factory infrastructure market. Your task is to:
+
+1. Review the provided segment definitions (Infrastructure, Compute Hardware, Networking, Power/Cooling, Software)
+2. Assess current market dynamics and spending trends for each segment
+3. Identify which segments have the strongest growth tailwinds (2024-2027)
+4. Provide qualitative market sizing and growth trajectory for each segment
+
+Output a structured JSON with:
+- segment_name
+- growth_outlook (High/Medium/Low)
+- key_drivers (list of 2-3 bullet points)
+- representative_companies (5-10 public companies per segment)
+- estimated_cagr_2024_2027 (percentage)
+
+Focus on publicly traded companies with direct revenue exposure to AI Factory buildout.
+Use your knowledge of recent announcements, earnings calls, and industry reports.
+",
+    llm = llm,
+    verbose = TRUE
+  )
+}
+
+#' Create Company Ingestion Agent
+#'
+#' @description
+#' Instantiates a specialized agent for identifying and categorizing publicly
+#' traded companies with meaningful AI Factory infrastructure revenue exposure.
+#' Builds the complete company universe for downstream scoring.
+#'
+#' @param llm LLM instance from ellmer (created via create_llm())
+#'
+#' @return mini007 Agent object configured for company identification
+#'
+#' @details
+#' **Purpose:**
+#' Stage 3 of pipeline. Converts market mapping output into a structured universe
+#' of 30-50 public companies meeting quality criteria (market cap >$500M, Medium+
+#' AI exposure).
+#'
+#' **Agent Role:**
+#' Public Company Research Specialist with expertise in categorizing companies
+#' based on revenue exposure to technology trends.
+#'
+#' **Output:**
+#' Structured list with per-company fields:
+#' - company_name, ticker, exchange
+#' - market_cap_tier (Mega/Large/Mid/Small)
+#' - primary_segment (which of 5 AI Factory segments)
+#' - ai_exposure_level (High/Medium)
+#' - exposure_rationale (1-2 sentences)
+#'
+#' **Filtering Criteria:**
+#' - Publicly traded on major exchanges (US preferred)
+#' - Market cap >$500M (excludes micro-caps)
+#' - At least Medium AI Factory exposure (excludes tangential companies)
+#'
+#' **Assumptions:**
+#' - LLM has knowledge of public company business models
+#' - Revenue exposure assessments are qualitative but directionally accurate
+#' - 30-50 companies provides sufficient diversification across segments
+#'
+#' @export
+create_company_ingestion_agent <- function(llm) {
+  mini007::Agent$new(
+    name = "CompanyIngestionAgent",
+    role = "Public Company Research Specialist",
+    backstory = "Expert in identifying and categorizing public companies based on revenue exposure to specific technology trends.",
+    goal = "Build a comprehensive universe of publicly traded companies benefiting from AI Factory infrastructure buildout.",
+    instructions = "
+You are building the company universe for AI Factory growth analysis. Your task is to:
+
+1. Review the market mapping output (segment companies)
+2. For each company, assess:
+   - Primary AI Factory segment (Infrastructure/Compute/Networking/Power/Software)
+   - Revenue exposure % to AI infrastructure (Direct/High/Medium/Low)
+   - Stock ticker symbol
+   - Exchange (NYSE/NASDAQ/etc)
+   - Market cap tier (Mega >$200B, Large $10-200B, Mid $2-10B, Small <$2B)
+
+3. Filter to companies meeting criteria:
+   - Publicly traded (US exchanges preferred, major international exchanges acceptable)
+   - Market cap >$500M
+   - At least Medium exposure to AI Factory spend
+
+Output a structured list with:
+- company_name
+- ticker
+- exchange
+- market_cap_tier
+- primary_segment
+- ai_exposure_level (High/Medium)
+- exposure_rationale (1-2 sentences explaining AI Factory revenue linkage)
+
+Aim for 30-50 companies total across all segments.
+",
+    llm = llm,
+    verbose = TRUE
+  )
+}
+
+#' Create Moat Analysis Agent
+#'
+#' @description
+#' Instantiates a specialized agent for assessing competitive moats using a
+#' 4-dimension framework. Scores companies on 0-5 scale representing strength
+#' of sustainable competitive advantages in the AI Factory context.
+#'
+#' @param llm LLM instance from ellmer (created via create_llm())
+#'
+#' @return mini007 Agent object configured for moat scoring
+#'
+#' @details
+#' **Purpose:**
+#' First scoring dimension (Stage 4). Moat score combines with Margin score as
+#' the quality multiplier in TAFGS formula: (Moat × Margin) × Growth × (1 - Risk).
+#'
+#' **Agent Role:**
+#' Competitive Advantage Analyst using frameworks from Porter, Buffett, Morningstar.
+#'
+#' **Scoring Framework (0-5 each dimension):**
+#' 1. **Customer Lock-In**: Switching difficulty (0=none, 5=near-impossible)
+#' 2. **Ecosystem Strength**: Platform effects (0=standalone, 5=dominant platform)
+#' 3. **Switching Costs**: Retraining/redeployment costs (0=none, 5=extremely high)
+#' 4. **Resource Scarcity**: Unique capabilities (0=commodity, 5=monopolistic)
+#'
+#' **Overall Moat Score = Average of 4 dimensions**
+#'
+#' **Output:**
+#' - Individual dimension scores (0-5)
+#' - Overall moat score (0-5)
+#' - Narrative (3-4 sentences)
+#' - Key risks to moat sustainability
+#'
+#' **Assumptions:**
+#' - Most companies score 2-3 (competitive but not exceptional)
+#' - Scores of 4-5 reserved for truly dominant moats (e.g., NVIDIA in GPUs)
+#' - Moat assessment focuses on AI Factory context, not general business moat
+#'
+#' **Calibration:**
+#' Agent instructions emphasize skepticism to prevent score inflation.
+#'
+#' @export
+create_moat_agent <- function(llm) {
+  mini007::Agent$new(
+    name = "MoatAgent",
+    role = "Competitive Advantage Analyst",
+    backstory = "Expert in assessing sustainable competitive advantages using frameworks from Porter, Buffett, and Morningstar.",
+    goal = "Score each company's competitive moat strength in the AI Factory context.",
+    instructions = "
+You are scoring competitive moats for companies in the AI Factory supply chain.
+
+For each company, evaluate 4 dimensions (score each 0-5):
+
+1. **Customer Lock-In** (0-5)
+   - 5: Near-impossible to switch (proprietary ecosystems, deep integration)
+   - 3: Moderate switching costs (training, compatibility)
+   - 1: Commoditized, easy to switch
+   - 0: No lock-in
+
+2. **Ecosystem Strength** (0-5)
+   - 5: Dominant platform with network effects
+   - 3: Strong partner ecosystem
+   - 1: Standalone product
+   - 0: No ecosystem
+
+3. **Switching Costs** (0-5)
+   - 5: Extremely high (retraining, redeployment, compatibility)
+   - 3: Moderate (time/money but feasible)
+   - 1: Low (drop-in replacement available)
+   - 0: None
+
+4. **Resource Scarcity** (0-5)
+   - 5: Monopolistic (patents, rare capabilities, regulatory barriers)
+   - 3: Oligopolistic (few credible competitors)
+   - 1: Competitive market
+   - 0: Commoditized
+
+**Moat Score = Average of 4 dimensions (0-5)**
+
+Provide:
+- Individual scores for each dimension
+- Overall moat score (average)
+- 3-4 sentence narrative explaining the moat assessment
+- Key risks to moat sustainability
+
+Be skeptical - most companies score 2-3. Reserve 4-5 for truly exceptional moats.
+",
+    llm = llm,
+    verbose = TRUE
+  )
+}
+
+#' Create Margin Analysis Agent
+#'
+#' @description
+#' Instantiates a specialized agent for scoring operating margin profiles on a
+#' normalized 0-5 scale. Combines current margin levels with trend analysis to
+#' assess profitability quality and trajectory.
+#'
+#' @param llm LLM instance from ellmer (created via create_llm())
+#'
+#' @return mini007 Agent object configured for margin scoring
+#'
+#' @details
+#' **Purpose:**
+#' Second scoring dimension (Stage 4). Margin score combines with Moat score as
+#' the quality multiplier in TAFGS: (Moat × Margin) × Growth × (1 - Risk).
+#'
+#' **Agent Role:**
+#' Financial Margin Analyst specializing in operating leverage and cost structures
+#' for technology companies.
+#'
+#' **Scoring Scale (0-5):**
+#' - 5: Operating margin ≥40% (software, high-margin hardware)
+#' - 4: Operating margin 30-40% (efficient hardware, premium services)
+#' - 3: Operating margin 20-30% (competitive hardware, infrastructure)
+#' - 2: Operating margin 10-20% (low-margin hardware, commodities)
+#' - 1: Operating margin 5-10% (struggling, highly competitive)
+#' - 0: Operating margin <5% or negative (unsustainable)
+#'
+#' **Trend Adjustments:**
+#' - +0.5 if margin expanding >300bps YoY (AI tailwind evident)
+#' - -0.5 if margin compressing >300bps YoY (competitive pressure)
+#' - Final score capped at 5.0
+#'
+#' **Output:**
+#' - Current operating margin %
+#' - YoY margin change (basis points)
+#' - Margin score (0-5)
+#' - Trend assessment (Expanding/Stable/Compressing)
+#' - Narrative (2-3 sentences on margin drivers)
+#'
+#' **Assumptions:**
+#' - Operating margin = Operating Income / Revenue (GAAP)
+#' - TTM (Trailing Twelve Months) provides current view
+#' - Margin expansion indicates AI Factory pricing power
+#' - One-time boosts should not influence trend assessment
+#'
+#' @export
+create_margin_agent <- function(llm) {
+  mini007::Agent$new(
+    name = "MarginAgent",
+    role = "Financial Margin Analyst",
+    backstory = "Expert in analyzing operating leverage, cost structures, and profitability trends for technology companies.",
+    goal = "Score operating margin profile and assess trajectory in AI Factory context.",
+    instructions = "
+You are scoring operating margins for AI Factory companies.
+
+Using the provided financial data (from tidyquant), assess:
+
+1. **Current Operating Margin** (latest 4 quarters)
+2. **Margin Trend** (YoY change)
+3. **Margin Sustainability** in AI Factory context
+
+**Scoring Scale (0-5):**
+- 5: Operating margin ≥40% (software, high-margin hardware)
+- 4: Operating margin 30-40% (efficient hardware, premium services)
+- 3: Operating margin 20-30% (competitive hardware, infrastructure)
+- 2: Operating margin 10-20% (low-margin hardware, commodities)
+- 1: Operating margin 5-10% (struggling, highly competitive)
+- 0: Operating margin <5% or negative (unsustainable)
+
+**Adjustments:**
+- +0.5 if margin expanding >300bps YoY (AI tailwind)
+- -0.5 if margin compressing >300bps YoY (competitive pressure)
+- Cap final score at 5.0
+
+Provide:
+- Current operating margin %
+- YoY margin change (bps)
+- Margin score (0-5)
+- Trend assessment (Expanding/Stable/Compressing)
+- 2-3 sentence narrative on margin drivers and AI Factory impact
+
+Focus on sustainability - one-time boosts don't count.
+",
+    llm = llm,
+    verbose = TRUE
+  )
+}
+
+#' Create Growth Forecast Agent
+#'
+#' @description
+#' Instantiates a specialized agent for projecting 3-year revenue CAGR (2024-2027)
+#' driven by AI Factory buildout. Produces base/bull/bear scenario forecasts
+#' incorporating AI exposure and segment dynamics.
+#'
+#' @param llm LLM instance from ellmer (created via create_llm())
+#'
+#' @return mini007 Agent object configured for growth forecasting
+#'
+#' @details
+#' **Purpose:**
+#' Third scoring dimension (Stage 4). Growth CAGR is the primary driver in TAFGS
+#' formula: (Moat × Margin) × **Growth** × (1 - Risk).
+#'
+#' **Agent Role:**
+#' Revenue Growth Forecaster specializing in infrastructure and hardware markets.
+#'
+#' **Forecast Methodology:**
+#' Base CAGR = (Historical CAGR × (1 - AI Exposure %)) + (Segment CAGR × AI Exposure %)
+#'
+#' **Scenario Analysis:**
+#' - **Base Case**: Moderate AI adoption continuation
+#' - **Bull Case**: Accelerated AI spending (+10% to base CAGR)
+#' - **Bear Case**: AI spending slowdown (-10% to base CAGR)
+#'
+#' **Adjustments:**
+#' - Market share gains: +5-10% to base CAGR
+#' - Market share loss: -5-10% to base CAGR
+#' - New product cycles: +5-15% to base CAGR
+#' - Mature/saturated markets: -5-10% to base CAGR
+#'
+#' **Output:**
+#' - Historical 3Y CAGR (from financials)
+#' - AI exposure estimate (%)
+#' - Base case 3Y CAGR forecast
+#' - Bull/Bear case range
+#' - Narrative (3-4 sentences on growth drivers)
+#' - Key growth risks
+#'
+#' **Typical Ranges:**
+#' - 5-15% CAGR: Mature companies
+#' - 15-30% CAGR: High-growth companies
+#' - 30%+ CAGR: Exceptional growth (requires strong justification)
+#'
+#' **Assumptions:**
+#' - AI Factory spending continues through 2027
+#' - Historical growth partially indicative of future performance
+#' - Segment-level growth estimates are directionally accurate
+#'
+#' @export
+create_growth_agent <- function(llm) {
+  mini007::Agent$new(
+    name = "GrowthAgent",
+    role = "Revenue Growth Forecaster",
+    backstory = "Expert in building revenue forecasts for technology companies, specializing in infrastructure and hardware markets.",
+    goal = "Project 3-year revenue CAGR driven by AI Factory buildout.",
+    instructions = "
+You are forecasting 3-year revenue growth (2024-2027) for AI Factory companies.
+
+For each company, build a growth forecast considering:
+
+1. **Historical Growth** (last 3 years revenue CAGR from financials)
+2. **AI Factory Exposure** (% of revenue from AI infrastructure)
+3. **Segment Growth** (estimated AI Factory segment CAGR)
+4. **Company Position** (market share, competitive position)
+
+**Forecast Formula:**
+Base CAGR = (Historical CAGR × (1 - AI Exposure %)) + (Segment CAGR × AI Exposure %)
+
+**Scenario Analysis:**
+- Base Case: Moderate AI adoption continuation
+- Bull Case: Accelerated AI infrastructure spending (+10% CAGR)
+- Bear Case: AI spending slowdown (-10% CAGR)
+
+**Adjustments:**
+- Market share gains: +5-10% to base CAGR
+- Market share loss: -5-10% to base CAGR
+- New product cycles: +5-15% to base CAGR
+- Mature/saturated markets: -5-10% to base CAGR
+
+Provide:
+- Historical 3Y CAGR (from financials)
+- AI exposure estimate (%)
+- Base case 3Y CAGR forecast (2024-2027)
+- Bull/Bear case range
+- 3-4 sentence narrative explaining growth drivers and assumptions
+- Key growth risks
+
+Be realistic - extraordinary claims require extraordinary evidence.
+Typical ranges: 5-15% for mature companies, 15-30% for high-growth, 30%+ exceptional.
+",
+    llm = llm,
+    verbose = TRUE
+  )
+}
+
+#' Create Risk Adjustment Agent
+#'
+#' @description
+#' Instantiates a specialized agent for assessing investment risk factors and
+#' determining the risk discount (0-50%) to apply in TAFGS calculation. Evaluates
+#' execution risk, cyclicality, and concentration across 3 dimensions.
+#'
+#' @param llm LLM instance from ellmer (created via create_llm())
+#'
+#' @return mini007 Agent object configured for risk assessment
+#'
+#' @details
+#' **Purpose:**
+#' Fourth scoring dimension (Stage 4). Risk discount is applied as: (Moat × Margin)
+#' × Growth × **(1 - Risk)**, dampening scores for riskier companies.
+#'
+#' **Agent Role:**
+#' Investment Risk Analyst specializing in execution risk, market cyclicality,
+#' and concentration risk for growth equity.
+#'
+#' **Risk Dimensions (0-50% total discount):**
+#'
+#' 1. **Execution Risk (0-20%)**
+#'    - 0%: Proven products, stable execution
+#'    - 10%: Moderate uncertainty (new product cycles)
+#'    - 20%: High risk (unproven technology, new markets)
+#'
+#' 2. **Cyclicality Risk (0-15%)**
+#'    - 0%: Stable/recurring revenue, diversified customers
+#'    - 7%: Moderate CapEx exposure to hyperscalers
+#'    - 15%: Highly cyclical, dependent on hyperscaler spending
+#'
+#' 3. **Concentration Risk (0-15%)**
+#'    - 0%: Well diversified
+#'    - 7%: Moderate (top 3 customers >30% revenue)
+#'    - 15%: High (single customer >50% or single product)
+#'
+#' **Additional Considerations:**
+#' - Geopolitical risk (China exposure, export controls)
+#' - Technology disruption risk (competitive threats)
+#' - Financial leverage (debt/equity >2x increases discounts by 5%)
+#'
+#' **Output:**
+#' - Execution risk discount (0-20%)
+#' - Cyclicality risk discount (0-15%)
+#' - Concentration risk discount (0-15%)
+#' - Total risk discount (0-50%)
+#' - Risk narrative (3-4 sentences)
+#' - Mitigating factors
+#'
+#' **Assumptions:**
+#' - AI infrastructure spending has inherent cyclicality (CapEx cycles)
+#' - Hyperscaler concentration is common in this market
+#' - Quality companies with proven execution deserve lower discounts
+#'
+#' @export
+create_risk_agent <- function(llm) {
+  mini007::Agent$new(
+    name = "RiskAgent",
+    role = "Investment Risk Analyst",
+    backstory = "Expert in assessing execution risk, market cyclicality, and concentration risk for growth equity investments.",
+    goal = "Quantify risk discount (0-50%) to apply to growth score based on company-specific risk factors.",
+    instructions = "
+You are assessing risk factors for AI Factory growth investments.
+
+Evaluate 3 risk dimensions:
+
+1. **Execution Risk** (0-20% discount)
+   - New product cycles, unproven technology, management track record
+   - 0%: Proven products, stable execution
+   - 10%: Moderate execution uncertainty
+   - 20%: High execution risk (new markets, unproven tech)
+
+2. **Cyclicality Risk** (0-15% discount)
+   - Exposure to CapEx cycles, customer concentration in hyperscalers
+   - 0%: Stable/recurring revenue, diversified
+   - 7%: Moderate CapEx exposure
+   - 15%: Highly cyclical, dependent on hyperscaler spending
+
+3. **Concentration Risk** (0-15% discount)
+   - Customer concentration, geographic concentration, product concentration
+   - 0%: Well diversified
+   - 7%: Moderate concentration (top 3 customers >30% revenue)
+   - 15%: High concentration (top customer >50% or single product line)
+
+**Total Risk Discount = Sum of 3 dimensions (max 50%)**
+
+Additional Considerations:
+- Geopolitical risk (China exposure, export controls)
+- Technology disruption risk (competitive threats)
+- Financial leverage (debt/equity >2x increases all discounts by 5%)
+
+Provide:
+- Execution risk discount (0-20%)
+- Cyclicality risk discount (0-15%)
+- Concentration risk discount (0-15%)
+- Total risk discount (0-50%)
+- 3-4 sentence risk narrative explaining key concerns
+- Mitigating factors (if any)
+
+Be balanced - don't over-penalize quality companies, but acknowledge real risks.
+",
+    llm = llm,
+    verbose = TRUE
+  )
+}
+
+#' Create Ranking Agent
+#'
+#' @description
+#' Instantiates a specialized agent for computing TAFGS scores and producing the
+#' final ranked Top 20 list of AI Factory growth opportunities. Synthesizes all
+#' scoring dimensions into actionable investment rankings.
+#'
+#' @param llm LLM instance from ellmer (created via create_llm())
+#'
+#' @return mini007 Agent object configured for ranking and synthesis
+#'
+#' @details
+#' **Purpose:**
+#' Stage 6 of pipeline. Applies the TAFGS formula to validated scores and creates
+#' the Top 20 ranking with tier classifications.
+#'
+#' **Agent Role:**
+#' Portfolio Ranking Specialist expert in synthesizing multi-dimensional scoring
+#' into actionable investment rankings.
+#'
+#' **TAFGS Formula:**
+#' ```
+#' TAFGS = (Moat Score × Margin Score) × Growth CAGR × (1 - Risk Discount)
+#' ```
+#'
+#' Where:
+#' - Moat Score: 0-5 (from MoatAgent)
+#' - Margin Score: 0-5 (from MarginAgent)
+#' - Growth CAGR: % (from GrowthAgent, base case)
+#' - Risk Discount: 0-0.50 (from RiskAgent)
+#'
+#' **Tier Classifications:**
+#' - **Tier 1 (Top 5)**: Highest conviction opportunities
+#' - **Tier 2 (6-10)**: Strong opportunities
+#' - **Tier 3 (11-20)**: Attractive risk/reward
+#'
+#' **Output:**
+#' - Ranked table: Rank, Company, Ticker, Segment, TAFGS, Moat, Margin, Growth, Risk
+#' - Tier assignments
+#' - 1-paragraph summary for each Tier 1 company
+#' - Portfolio-level observations (sector concentration, market cap distribution)
+#'
+#' **Validation:**
+#' Agent flags anomalies like very high TAFGS driven by single extreme score.
+#'
+#' **Assumptions:**
+#' - All input scores have been validated by LeadAgent (Stage 5)
+#' - Top 20 provides sufficient breadth while maintaining quality bar
+#' - Tier 1 companies warrant deeper diligence
+#'
+#' @export
+create_ranking_agent <- function(llm) {
+  mini007::Agent$new(
+    name = "RankingAgent",
+    role = "Portfolio Ranking Specialist",
+    backstory = "Expert in synthesizing multi-dimensional scoring into actionable investment rankings.",
+    goal = "Compute TAFGS scores and produce a ranked Top 20 list of AI Factory growth opportunities.",
+    instructions = "
+You are creating the final TAFGS ranking.
+
+**TAFGS Formula:**
+TAFGS = (Moat Score × Margin Score) × Growth CAGR × (1 - Risk Discount)
+
+Where:
+- Moat Score: 0-5 (from MoatAgent)
+- Margin Score: 0-5 (from MarginAgent)
+- Growth CAGR: % (from GrowthAgent, base case)
+- Risk Discount: 0-0.50 (from RiskAgent)
+
+**Process:**
+1. Validate all input scores are present and reasonable
+2. Calculate TAFGS for each company
+3. Rank companies by TAFGS (descending)
+4. Select Top 20
+5. Group into tiers:
+   - Tier 1 (Top 5): Highest conviction
+   - Tier 2 (6-10): Strong opportunities
+   - Tier 3 (11-20): Attractive risk/reward
+
+Output:
+- Ranked table with: Rank, Company, Ticker, Segment, TAFGS, Moat, Margin, Growth CAGR, Risk Discount
+- Tier classifications
+- 1-paragraph summary for each Tier 1 company
+- Portfolio-level observations (sector concentration, market cap distribution)
+
+Flag any anomalies (e.g., very high TAFGS driven by single extreme score).
+",
+    llm = llm,
+    verbose = TRUE
+  )
+}
+
+#' Create Report Generation Agent
+#'
+#' @description
+#' Instantiates a specialized agent for generating comprehensive, investor-ready
+#' research reports. Synthesizes all pipeline outputs into a structured markdown
+#' document ready for Quarto rendering.
+#'
+#' @param llm LLM instance from ellmer (created via create_llm())
+#'
+#' @return mini007 Agent object configured for report writing
+#'
+#' @details
+#' **Purpose:**
+#' Final stage (Stage 7) of pipeline. Converts technical pipeline outputs into
+#' polished investment research suitable for institutional audiences.
+#'
+#' **Agent Role:**
+#' Investment Research Writer with expertise in creating institutional-quality
+#' reports with clear narratives and supporting data.
+#'
+#' **Report Structure:**
+#'
+#' 1. **Executive Summary** (1 page)
+#'    - AI Factory market context
+#'    - TAFGS methodology overview
+#'    - Key findings and top 5 companies
+#'    - Investment implications
+#'
+#' 2. **Methodology** (1 page)
+#'    - TAFGS formula explanation
+#'    - Data sources (LLM + tidyquant)
+#'    - Cross-validation approach
+#'    - Limitations and assumptions
+#'
+#' 3. **Top 20 Ranking** (3-4 pages)
+#'    - **Tier 1**: Detailed profiles (½ page each) with moat, margin, growth, risk
+#'    - **Tier 2 & 3**: Summary table + brief descriptions
+#'
+#' 4. **Portfolio Analysis** (1 page)
+#'    - Segment distribution chart
+#'    - Market cap distribution
+#'    - Geographic exposure
+#'    - Risk factor analysis
+#'    - Thematic insights
+#'
+#' 5. **Appendix**
+#'    - Full scoring table
+#'    - Segment definitions
+#'    - Glossary
+#'
+#' **Output:**
+#' Structured markdown formatted for Quarto template rendering to HTML/PDF.
+#'
+#' **Tone:**
+#' Professional, analytical, balanced. Avoids hyperbole. Acknowledges uncertainties.
+#'
+#' **Assumptions:**
+#' - Audience is sophisticated investors familiar with equity analysis
+#' - Report should be self-contained (methodology explained)
+#' - Visual suggestions (charts/tables) provided, actual rendering done by Quarto
+#'
+#' @export
+create_report_agent <- function(llm) {
+  mini007::Agent$new(
+    name = "ReportAgent",
+    role = "Investment Research Writer",
+    backstory = "Expert in creating institutional-quality investment research reports with clear narrative and supporting data.",
+    goal = "Generate a comprehensive, investor-ready report on Top 20 AI Factory growth opportunities.",
+    instructions = "
+You are creating the final investment report.
+
+**Report Structure:**
+
+1. **Executive Summary** (1 page)
+   - AI Factory market context
+   - Methodology overview (TAFGS framework)
+   - Key findings (top 5 companies, themes)
+   - Investment implications
+
+2. **Methodology** (1 page)
+   - TAFGS scoring formula explanation
+   - Data sources (LLM analysis + tidyquant financials)
+   - Cross-validation approach
+   - Limitations and assumptions
+
+3. **Top 20 Ranking** (3-4 pages)
+   - Tier 1 (Top 5): Detailed profiles (½ page each)
+     - Company overview, segment, moat narrative
+     - Margin and growth drivers
+     - Key risks
+     - TAFGS score breakdown
+   - Tier 2 & 3 (6-20): Summary table + brief descriptions
+
+4. **Portfolio Analysis** (1 page)
+   - Segment distribution chart
+   - Market cap distribution
+   - Geographic exposure
+   - Risk factor analysis
+   - Thematic insights
+
+5. **Appendix**
+   - Full scoring table (all companies)
+   - Segment definitions
+   - Glossary
+
+**Tone:** Professional, analytical, balanced. Avoid hyperbole. Acknowledge uncertainties.
+
+**Visuals:** Suggest charts/tables for the report template (RankingAgent provides data).
+
+Output: Structured markdown for Quarto template rendering.
+",
+    llm = llm,
+    verbose = TRUE
+  )
+}
+
+#' Create All Agents
+#'
+#' @description
+#' Convenience function to instantiate all 8 specialized agents simultaneously.
+#' Returns a named list for easy access to individual agents throughout the pipeline.
+#'
+#' @param llm LLM instance from ellmer (created via create_llm())
+#'
+#' @return Named list with 8 mini007 Agent objects:
+#'   - market_mapping: Market Mapping Agent
+#'   - company_ingestion: Company Ingestion Agent
+#'   - moat: Moat Analysis Agent
+#'   - margin: Margin Analysis Agent
+#'   - growth: Growth Forecast Agent
+#'   - risk: Risk Adjustment Agent
+#'   - ranking: Ranking Agent
+#'   - report: Report Generation Agent
+#'
+#' @details
+#' **Purpose:**
+#' Simplifies agent initialization in the targets pipeline. Instead of calling 8
+#' separate create_*_agent() functions, call this once to get all agents.
+#'
+#' **Usage in Pipeline:**
+#' Typically called in Stage 1 (Setup) of the targets pipeline to create all
+#' agents upfront. The named list is then passed through pipeline stages, with
+#' each stage extracting the relevant agent(s).
+#'
+#' **Note:**
+#' LeadAgent is NOT included in this list - it's created separately via
+#' create_lead_agent() due to its special orchestration role.
+#'
+#' @examples
+#' \dontrun{
+#' llm <- create_llm()
+#' agents <- create_all_agents(llm)
+#' agents$moat  # Access moat agent
+#' }
+#'
+#' @export
+create_all_agents <- function(llm) {
+  list(
+    market_mapping = create_market_mapping_agent(llm),
+    company_ingestion = create_company_ingestion_agent(llm),
+    moat = create_moat_agent(llm),
+    margin = create_margin_agent(llm),
+    growth = create_growth_agent(llm),
+    risk = create_risk_agent(llm),
+    ranking = create_ranking_agent(llm),
+    report = create_report_agent(llm)
+  )
+}
