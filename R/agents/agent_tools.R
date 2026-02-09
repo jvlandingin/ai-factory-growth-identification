@@ -42,7 +42,8 @@
 run_market_mapping_agent <- function(agent, segments) {
   market_context <- get_market_context()
 
-  prompt <- glue::glue("
+  prompt <- glue::glue(
+    "
 Analyze the AI Factory infrastructure market across these segments:
 
 {format_segments_for_prompt(segments)}
@@ -51,25 +52,32 @@ Market Context:
 {market_context}
 
 Provide your market mapping analysis as structured JSON with the fields specified in your instructions.
-  ")
+  "
+  )
 
-  response <- agent$chat$chat(prompt)
+  response <- agent$invoke(prompt)
 
-  # Parse JSON response
+  # Parse JSON response using helper function
+  parsed <- parse_agent_json_response(response, "market_mapping")
+
+  # Check if parsing failed
+  if (!is.null(parsed$parse_error)) {
+    return(tibble::tibble(raw_response = parsed$raw_response))
+  }
+
+  # parsed is already a tibble from parse_agent_json_response (simplifyVector = TRUE)
+  # Just rename the column to match expected schema
   tryCatch(
     {
-      parsed <- jsonlite::fromJSON(response, simplifyVector = FALSE)
-      tibble::tibble(
-        segment_name = purrr::map_chr(parsed, ~.$segment_name),
-        growth_outlook = purrr::map_chr(parsed, ~.$growth_outlook),
-        key_drivers = purrr::map(parsed, ~.$key_drivers),
-        representative_companies = purrr::map(parsed, ~.$representative_companies),
-        estimated_cagr = purrr::map_dbl(parsed, ~.$estimated_cagr_2024_2027)
-      )
+      parsed %>%
+        dplyr::rename(estimated_cagr = estimated_cagr_2024_2027) %>%
+        tibble::as_tibble()
     },
     error = function(e) {
-      warning(glue::glue("Failed to parse market mapping JSON: {e$message}"))
-      tibble::tibble(raw_response = response)
+      warning(glue::glue(
+        "Failed to process market mapping tibble: {e$message}"
+      ))
+      tibble::tibble(raw_response = as.character(response))
     }
   )
 }
@@ -81,7 +89,8 @@ Provide your market mapping analysis as structured JSON with the fields specifie
 #' @return Tibble with company universe
 #' @export
 run_company_ingestion_agent <- function(agent, market_mapping) {
-  prompt <- glue::glue("
+  prompt <- glue::glue(
+    "
 Based on this market mapping analysis:
 
 {format_market_mapping_for_prompt(market_mapping)}
@@ -92,27 +101,38 @@ Target 30-50 companies total.
 
 Provide output as structured JSON array with fields: company_name, ticker, exchange,
 market_cap_tier, primary_segment, ai_exposure_level, exposure_rationale.
-  ")
+  "
+  )
 
-  response <- agent$chat$chat(prompt)
+  response <- agent$invoke(prompt)
 
-  # Parse JSON response
+  # Parse JSON response using helper function
+  parsed <- parse_agent_json_response(response, "company_ingestion")
+
+  # Check if parsing failed
+  if (!is.null(parsed$parse_error)) {
+    return(tibble::tibble(raw_response = parsed$raw_response))
+  }
+
+  # parsed is already a tibble from parse_agent_json_response (simplifyVector = TRUE)
+  # Add default value for exchange if missing
   tryCatch(
     {
-      parsed <- jsonlite::fromJSON(response, simplifyVector = FALSE)
-      tibble::tibble(
-        company_name = purrr::map_chr(parsed, ~.$company_name),
-        ticker = purrr::map_chr(parsed, ~.$ticker),
-        exchange = purrr::map_chr(parsed, ~.$exchange %||% "NASDAQ"),
-        market_cap_tier = purrr::map_chr(parsed, ~.$market_cap_tier),
-        primary_segment = purrr::map_chr(parsed, ~.$primary_segment),
-        ai_exposure_level = purrr::map_chr(parsed, ~.$ai_exposure_level),
-        exposure_rationale = purrr::map_chr(parsed, ~.$exposure_rationale)
-      )
+      parsed %>%
+        dplyr::mutate(
+          exchange = dplyr::if_else(
+            is.na(exchange) | exchange == "",
+            "NASDAQ",
+            exchange
+          )
+        ) %>%
+        tibble::as_tibble()
     },
     error = function(e) {
-      warning(glue::glue("Failed to parse company ingestion JSON: {e$message}"))
-      tibble::tibble(raw_response = response)
+      warning(glue::glue(
+        "Failed to process company ingestion tibble: {e$message}"
+      ))
+      tibble::tibble(raw_response = as.character(response))
     }
   )
 }
@@ -125,7 +145,8 @@ market_cap_tier, primary_segment, ai_exposure_level, exposure_rationale.
 #' @return List with moat scores and narrative
 #' @export
 run_moat_agent <- function(agent, company_name, company_info) {
-  prompt <- glue::glue("
+  prompt <- glue::glue(
+    "
 Analyze the competitive moat for:
 
 **Company:** {company_name}
@@ -146,9 +167,10 @@ Provide your analysis as JSON with fields:
 - overall_score (average of 4)
 - narrative (3-4 sentences)
 - key_risks (list of 2-3 risks)
-  ")
+  "
+  )
 
-  response <- agent$chat$chat(prompt)
+  response <- agent$invoke(prompt)
 
   parse_agent_json_response(response, "moat")
 }
@@ -164,7 +186,8 @@ run_margin_agent <- function(agent, company_name, financials) {
   # Extract operating margin from financials
   margin_data <- extract_margin_data(financials)
 
-  prompt <- glue::glue("
+  prompt <- glue::glue(
+    "
 Analyze operating margins for:
 
 **Company:** {company_name}
@@ -183,9 +206,10 @@ Provide your analysis as JSON with fields:
 - margin_score (0-5)
 - trend_assessment (Expanding/Stable/Compressing)
 - narrative (2-3 sentences)
-  ")
+  "
+  )
 
-  response <- agent$chat$chat(prompt)
+  response <- agent$invoke(prompt)
 
   parse_agent_json_response(response, "margin")
 }
@@ -199,11 +223,18 @@ Provide your analysis as JSON with fields:
 #' @param segment_growth Segment CAGR from market mapping
 #' @return List with growth forecast
 #' @export
-run_growth_agent <- function(agent, company_name, company_info, financials, segment_growth) {
+run_growth_agent <- function(
+  agent,
+  company_name,
+  company_info,
+  financials,
+  segment_growth
+) {
   # Extract historical revenue growth
   growth_data <- extract_growth_data(financials)
 
-  prompt <- glue::glue("
+  prompt <- glue::glue(
+    "
 Forecast 3-year revenue growth (2024-2027) for:
 
 **Company:** {company_name}
@@ -227,9 +258,10 @@ Provide your analysis as JSON with fields:
 - bear_cagr (number)
 - narrative (3-4 sentences)
 - key_risks (list of 2-3)
-  ")
+  "
+  )
 
-  response <- agent$chat$chat(prompt)
+  response <- agent$invoke(prompt)
 
   parse_agent_json_response(response, "growth")
 }
@@ -243,7 +275,8 @@ Provide your analysis as JSON with fields:
 #' @return List with risk discount
 #' @export
 run_risk_agent <- function(agent, company_name, company_info, financials) {
-  prompt <- glue::glue("
+  prompt <- glue::glue(
+    "
 Assess risk factors for:
 
 **Company:** {company_name}
@@ -267,9 +300,10 @@ Provide your analysis as JSON with fields:
 - total_discount (sum, 0-50)
 - narrative (3-4 sentences)
 - mitigating_factors (list if any)
-  ")
+  "
+  )
 
-  response <- agent$chat$chat(prompt)
+  response <- agent$invoke(prompt)
 
   parse_agent_json_response(response, "risk")
 }
@@ -292,7 +326,9 @@ parse_agent_json_response <- function(response, agent_type) {
       jsonlite::fromJSON(json_text, simplifyVector = TRUE)
     },
     error = function(e) {
-      warning(glue::glue("Failed to parse {agent_type} agent JSON: {e$message}"))
+      warning(glue::glue(
+        "Failed to parse {agent_type} agent JSON: {e$message}"
+      ))
       list(raw_response = response, parse_error = e$message)
     }
   )
@@ -317,34 +353,74 @@ format_segments_for_prompt <- function(segments) {
 #' @return Formatted string
 format_market_mapping_for_prompt <- function(market_mapping) {
   paste(
-    purrr::pmap_chr(market_mapping, function(segment_name, growth_outlook, estimated_cagr, ...) {
-      glue::glue("**{segment_name}:** {growth_outlook} growth outlook, ~{estimated_cagr}% CAGR")
-    }),
+    purrr::pmap_chr(
+      market_mapping,
+      function(segment_name, growth_outlook, estimated_cagr, ...) {
+        glue::glue(
+          "**{segment_name}:** {growth_outlook} growth outlook, ~{estimated_cagr}% CAGR"
+        )
+      }
+    ),
     collapse = "\n"
   )
 }
 
 #' Extract Margin Data from Financials
 #'
-#' @param financials Financial data from tidyquant
-#' @return List with margin metrics
+#' @param financials Financial data from fetch_company_financials()
+#' @return Formatted string with margin metrics for agent consumption
 extract_margin_data <- function(financials) {
-  # Placeholder - will be implemented with actual tidyquant data
-  list(
-    current_margin = 25.0,
-    yoy_change_bps = 150,
-    trend = "Expanding"
-  )
+  # Source margin_scoring module if not already loaded
+  if (!exists("format_margin_data_for_agent")) {
+    margin_scoring_path <- file.path(
+      dirname(sys.frame(1)$ofile),
+      "..",
+      "scoring",
+      "margin_scoring.R"
+    )
+    if (file.exists(margin_scoring_path)) {
+      source(margin_scoring_path)
+    }
+  }
+
+  # Use existing extract_operating_margin from financial_metrics.R
+  if (!exists("extract_operating_margin")) {
+    fin_metrics_path <- file.path(
+      dirname(sys.frame(1)$ofile),
+      "..",
+      "data",
+      "financial_metrics.R"
+    )
+    if (file.exists(fin_metrics_path)) {
+      source(fin_metrics_path)
+    }
+  }
+
+  # Extract operating margin
+  margin_result <- extract_operating_margin(financials)
+
+  # Format for agent prompt
+  format_margin_data_for_agent(margin_result)
 }
 
 #' Extract Growth Data from Financials
 #'
-#' @param financials Financial data from tidyquant
+#' @param financials Financial data from fetch_company_financials()
 #' @return List with growth metrics
 extract_growth_data <- function(financials) {
-  # Placeholder - will be implemented with actual tidyquant data
-  list(
-    historical_cagr = 15.0,
-    trend = "Accelerating"
-  )
+  # Source financial_metrics if not already loaded
+  if (!exists("extract_revenue_growth")) {
+    fin_metrics_path <- file.path(
+      dirname(sys.frame(1)$ofile),
+      "..",
+      "data",
+      "financial_metrics.R"
+    )
+    if (file.exists(fin_metrics_path)) {
+      source(fin_metrics_path)
+    }
+  }
+
+  # Use existing extract_revenue_growth from financial_metrics.R
+  extract_revenue_growth(financials)
 }

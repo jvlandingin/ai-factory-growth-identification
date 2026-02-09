@@ -1,17 +1,8 @@
 # Financial Metrics - FMP API + tidyquant Data Fetching
 # Uses Financial Modeling Prep API for financial statements
 # Uses tidyquant for stock price data
-
-# Load FMP client functions (if not already loaded)
-if (!exists("fmp_get_income_statement")) {
-  fmp_client_path <- file.path(
-    dirname(sys.frame(1)$ofile),
-    "fmp_client.R"
-  )
-  if (file.exists(fmp_client_path)) {
-    source(fmp_client_path)
-  }
-}
+#
+# Note: Depends on fmp_client.R being sourced first (handled by _targets.R)
 
 #' Fetch Financial Data for Company
 #'
@@ -44,7 +35,9 @@ fetch_company_financials <- function(ticker, years = 3) {
       )
     },
     error = function(e) {
-      warning(glue::glue("Failed to fetch financials for {ticker}: {e$message}"))
+      warning(glue::glue(
+        "Failed to fetch financials for {ticker}: {e$message}"
+      ))
       list(
         ticker = ticker,
         error = e$message,
@@ -96,7 +89,8 @@ extract_operating_margin <- function(financials) {
       # Row 1 = most recent fiscal year, Row 2 = prior year
       if (nrow(is_data) < 2) {
         # Only have current year data
-        current_margin <- (is_data$operatingIncome[1] / is_data$revenue[1]) * 100
+        current_margin <- (is_data$operatingIncome[1] / is_data$revenue[1]) *
+          100
 
         return(list(
           current_margin = round(current_margin, 2),
@@ -131,7 +125,9 @@ extract_operating_margin <- function(financials) {
       )
     },
     error = function(e) {
-      warning(glue::glue("Failed to extract operating margin for {financials$ticker}: {e$message}"))
+      warning(glue::glue(
+        "Failed to extract operating margin for {financials$ticker}: {e$message}"
+      ))
       list(
         current_margin = NA,
         yoy_change_bps = NA,
@@ -189,12 +185,12 @@ extract_revenue_growth <- function(financials) {
       }
 
       # Calculate CAGR using all available years (up to 5)
-      initial_revenue <- is_data$revenue[n_years]  # Oldest year
-      final_revenue <- is_data$revenue[1]           # Most recent year
+      initial_revenue <- is_data$revenue[n_years] # Oldest year
+      final_revenue <- is_data$revenue[1] # Most recent year
       years_span <- n_years - 1
 
       if (initial_revenue > 0 && years_span > 0) {
-        cagr <- ((final_revenue / initial_revenue)^(1/years_span) - 1) * 100
+        cagr <- ((final_revenue / initial_revenue)^(1 / years_span) - 1) * 100
       } else {
         cagr <- NA
       }
@@ -220,7 +216,9 @@ extract_revenue_growth <- function(financials) {
       )
     },
     error = function(e) {
-      warning(glue::glue("Failed to extract revenue growth for {financials$ticker}: {e$message}"))
+      warning(glue::glue(
+        "Failed to extract revenue growth for {financials$ticker}: {e$message}"
+      ))
       list(
         historical_cagr = NA,
         trend = "Error",
@@ -244,7 +242,9 @@ get_market_cap <- function(financials) {
     {
       # Calculate from stock price and shares outstanding
       # FMP income statement includes weightedAverageShsOut
-      if (!is.null(financials$stock_data) && !is.null(financials$income_statement)) {
+      if (
+        !is.null(financials$stock_data) && !is.null(financials$income_statement)
+      ) {
         # Get latest stock price
         latest_price <- financials$stock_data %>%
           dplyr::arrange(dplyr::desc(date)) %>%
@@ -252,16 +252,25 @@ get_market_cap <- function(financials) {
           dplyr::pull(adjusted)
 
         # Get shares outstanding from most recent income statement
-        shares_outstanding <- financials$income_statement$weightedAverageShsOut[1]
+        shares_outstanding <- financials$income_statement$weightedAverageShsOut[
+          1
+        ]
 
-        if (!is.na(latest_price) && !is.na(shares_outstanding) && shares_outstanding > 0) {
+        if (
+          !is.na(latest_price) &&
+            !is.na(shares_outstanding) &&
+            shares_outstanding > 0
+        ) {
           # Return market cap in billions
           return((latest_price * shares_outstanding) / 1e9)
         }
       }
 
       # Fallback: try to get market cap from profile (if available)
-      if (!is.null(financials$profile) && "marketCap" %in% names(financials$profile)) {
+      if (
+        !is.null(financials$profile) &&
+          "marketCap" %in% names(financials$profile)
+      ) {
         market_cap <- financials$profile$marketCap[1]
         if (!is.na(market_cap) && market_cap > 0) {
           return(market_cap / 1e9)
@@ -272,7 +281,9 @@ get_market_cap <- function(financials) {
       NA
     },
     error = function(e) {
-      warning(glue::glue("Failed to get market cap for {financials$ticker}: {e$message}"))
+      warning(glue::glue(
+        "Failed to get market cap for {financials$ticker}: {e$message}"
+      ))
       NA
     }
   )
@@ -302,7 +313,12 @@ classify_market_cap_tier <- function(market_cap_billions) {
 #' @param delay_secs Delay between requests in seconds (default 0.5, ignored if parallel=TRUE)
 #' @return Named list of financial data
 #' @export
-fetch_multiple_financials <- function(tickers, years = 3, parallel = FALSE, delay_secs = 0.5) {
+fetch_multiple_financials <- function(
+  tickers,
+  years = 3,
+  parallel = FALSE,
+  delay_secs = 0.5
+) {
   message(glue::glue("Fetching financials for {length(tickers)} companies..."))
 
   if (parallel) {
@@ -318,7 +334,7 @@ fetch_multiple_financials <- function(tickers, years = 3, parallel = FALSE, dela
 
     results <- furrr::future_map(
       tickers,
-      ~fetch_company_financials(.x, years = years),
+      ~ fetch_company_financials(.x, years = years),
       .options = furrr::furrr_options(seed = TRUE)
     )
 
@@ -341,7 +357,7 @@ fetch_multiple_financials <- function(tickers, years = 3, parallel = FALSE, dela
   names(results) <- tickers
 
   # Report any failures
-  failed <- sum(purrr::map_lgl(results, ~!is.null(.x$error)))
+  failed <- sum(purrr::map_lgl(results, ~ !is.null(.x$error)))
   if (failed > 0) {
     warning(glue::glue(
       "{failed} out of {length(tickers)} companies failed to fetch. ",
@@ -371,7 +387,10 @@ create_financial_summary <- function(financials) {
     margin_trend = margin_data$trend,
     revenue_cagr_3y = growth_data$historical_cagr,
     revenue_trend = growth_data$trend,
-    data_quality = ifelse(is.na(margin_data$current_margin) | is.na(growth_data$historical_cagr),
-                          "Incomplete", "Complete")
+    data_quality = ifelse(
+      is.na(margin_data$current_margin) | is.na(growth_data$historical_cagr),
+      "Incomplete",
+      "Complete"
+    )
   )
 }

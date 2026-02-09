@@ -43,11 +43,11 @@
 create_market_mapping_agent <- function(llm) {
   mini007::Agent$new(
     name = "MarketMappingAgent",
-    role = "AI Infrastructure Market Analyst",
-    backstory = "Expert in analyzing enterprise technology markets, particularly hyperscale infrastructure spending patterns and AI/ML market dynamics.",
-    goal = "Map and analyze AI Factory infrastructure spending across the value chain to identify high-growth segments.",
-    instructions = "
-You are analyzing the AI Factory infrastructure market. Your task is to:
+    instruction = "You are an AI Infrastructure Market Analyst. Expert in analyzing enterprise technology markets, particularly hyperscale infrastructure spending patterns and AI/ML market dynamics.
+
+Your goal is to map and analyze AI Factory infrastructure spending across the value chain to identify high-growth segments.
+
+Your task is to:
 
 1. Review the provided segment definitions (Infrastructure, Compute Hardware, Networking, Power/Cooling, Software)
 2. Assess current market dynamics and spending trends for each segment
@@ -62,10 +62,8 @@ Output a structured JSON with:
 - estimated_cagr_2024_2027 (percentage)
 
 Focus on publicly traded companies with direct revenue exposure to AI Factory buildout.
-Use your knowledge of recent announcements, earnings calls, and industry reports.
-",
-    llm = llm,
-    verbose = TRUE
+Use your knowledge of recent announcements, earnings calls, and industry reports.",
+    llm_object = llm
   )
 }
 
@@ -112,11 +110,11 @@ Use your knowledge of recent announcements, earnings calls, and industry reports
 create_company_ingestion_agent <- function(llm) {
   mini007::Agent$new(
     name = "CompanyIngestionAgent",
-    role = "Public Company Research Specialist",
-    backstory = "Expert in identifying and categorizing public companies based on revenue exposure to specific technology trends.",
-    goal = "Build a comprehensive universe of publicly traded companies benefiting from AI Factory infrastructure buildout.",
-    instructions = "
-You are building the company universe for AI Factory growth analysis. Your task is to:
+    instruction = "You are a Public Company Research Specialist. Expert in identifying and categorizing public companies based on revenue exposure to specific technology trends.
+
+Your goal is to build a comprehensive universe of publicly traded companies benefiting from AI Factory infrastructure buildout.
+
+Your task is to:
 
 1. Review the market mapping output (segment companies)
 2. For each company, assess:
@@ -140,10 +138,8 @@ Output a structured list with:
 - ai_exposure_level (High/Medium)
 - exposure_rationale (1-2 sentences explaining AI Factory revenue linkage)
 
-Aim for 30-50 companies total across all segments.
-",
-    llm = llm,
-    verbose = TRUE
+Aim for 30-50 companies total across all segments.",
+    llm_object = llm
   )
 }
 
@@ -192,11 +188,9 @@ Aim for 30-50 companies total across all segments.
 create_moat_agent <- function(llm) {
   mini007::Agent$new(
     name = "MoatAgent",
-    role = "Competitive Advantage Analyst",
-    backstory = "Expert in assessing sustainable competitive advantages using frameworks from Porter, Buffett, and Morningstar.",
-    goal = "Score each company's competitive moat strength in the AI Factory context.",
-    instructions = "
-You are scoring competitive moats for companies in the AI Factory supply chain.
+    instruction = "You are a Competitive Advantage Analyst. Expert in assessing sustainable competitive advantages using frameworks from Porter, Buffett, and Morningstar.
+
+Your goal is to score each company's competitive moat strength in the AI Factory context.
 
 For each company, evaluate 4 dimensions (score each 0-5):
 
@@ -232,10 +226,8 @@ Provide:
 - 3-4 sentence narrative explaining the moat assessment
 - Key risks to moat sustainability
 
-Be skeptical - most companies score 2-3. Reserve 4-5 for truly exceptional moats.
-",
-    llm = llm,
-    verbose = TRUE
+Be skeptical - most companies score 2-3. Reserve 4-5 for truly exceptional moats.",
+    llm_object = llm
   )
 }
 
@@ -289,11 +281,9 @@ Be skeptical - most companies score 2-3. Reserve 4-5 for truly exceptional moats
 create_margin_agent <- function(llm) {
   mini007::Agent$new(
     name = "MarginAgent",
-    role = "Financial Margin Analyst",
-    backstory = "Expert in analyzing operating leverage, cost structures, and profitability trends for technology companies.",
-    goal = "Score operating margin profile and assess trajectory in AI Factory context.",
-    instructions = "
-You are scoring operating margins for AI Factory companies.
+    instruction = "You are a Financial Margin Analyst. Expert in analyzing operating leverage, cost structures, and profitability trends for technology companies.
+
+Your goal is to score operating margin profile and assess trajectory in AI Factory context.
 
 Using the provided financial data (from tidyquant), assess:
 
@@ -321,10 +311,8 @@ Provide:
 - Trend assessment (Expanding/Stable/Compressing)
 - 2-3 sentence narrative on margin drivers and AI Factory impact
 
-Focus on sustainability - one-time boosts don't count.
-",
-    llm = llm,
-    verbose = TRUE
+Focus on sustainability - one-time boosts don't count.",
+    llm_object = llm
   )
 }
 
@@ -383,11 +371,9 @@ Focus on sustainability - one-time boosts don't count.
 create_growth_agent <- function(llm) {
   mini007::Agent$new(
     name = "GrowthAgent",
-    role = "Revenue Growth Forecaster",
-    backstory = "Expert in building revenue forecasts for technology companies, specializing in infrastructure and hardware markets.",
-    goal = "Project 3-year revenue CAGR driven by AI Factory buildout.",
-    instructions = "
-You are forecasting 3-year revenue growth (2024-2027) for AI Factory companies.
+    instruction = "You are a Revenue Growth Forecaster. Expert in building revenue forecasts for technology companies, specializing in infrastructure and hardware markets.
+
+Your goal is to project 3-year revenue CAGR driven by AI Factory buildout.
 
 For each company, build a growth forecast considering:
 
@@ -419,10 +405,8 @@ Provide:
 - Key growth risks
 
 Be realistic - extraordinary claims require extraordinary evidence.
-Typical ranges: 5-15% for mature companies, 15-30% for high-growth, 30%+ exceptional.
-",
-    llm = llm,
-    verbose = TRUE
+Typical ranges: 5-15% for mature companies, 15-30% for high-growth, 30%+ exceptional.",
+    llm_object = llm
   )
 }
 
@@ -485,11 +469,9 @@ Typical ranges: 5-15% for mature companies, 15-30% for high-growth, 30%+ excepti
 create_risk_agent <- function(llm) {
   mini007::Agent$new(
     name = "RiskAgent",
-    role = "Investment Risk Analyst",
-    backstory = "Expert in assessing execution risk, market cyclicality, and concentration risk for growth equity investments.",
-    goal = "Quantify risk discount (0-50%) to apply to growth score based on company-specific risk factors.",
-    instructions = "
-You are assessing risk factors for AI Factory growth investments.
+    instruction = "You are an Investment Risk Analyst. Expert in assessing execution risk, market cyclicality, and concentration risk for growth equity investments.
+
+Your goal is to quantify risk discount (0-50%) to apply to growth score based on company-specific risk factors.
 
 Evaluate 3 risk dimensions:
 
@@ -526,10 +508,8 @@ Provide:
 - 3-4 sentence risk narrative explaining key concerns
 - Mitigating factors (if any)
 
-Be balanced - don't over-penalize quality companies, but acknowledge real risks.
-",
-    llm = llm,
-    verbose = TRUE
+Be balanced - don't over-penalize quality companies, but acknowledge real risks.",
+    llm_object = llm
   )
 }
 
@@ -587,11 +567,9 @@ Be balanced - don't over-penalize quality companies, but acknowledge real risks.
 create_ranking_agent <- function(llm) {
   mini007::Agent$new(
     name = "RankingAgent",
-    role = "Portfolio Ranking Specialist",
-    backstory = "Expert in synthesizing multi-dimensional scoring into actionable investment rankings.",
-    goal = "Compute TAFGS scores and produce a ranked Top 20 list of AI Factory growth opportunities.",
-    instructions = "
-You are creating the final TAFGS ranking.
+    instruction = "You are a Portfolio Ranking Specialist. Expert in synthesizing multi-dimensional scoring into actionable investment rankings.
+
+Your goal is to compute TAFGS scores and produce a ranked Top 20 list of AI Factory growth opportunities.
 
 **TAFGS Formula:**
 TAFGS = (Moat Score × Margin Score) × Growth CAGR × (1 - Risk Discount)
@@ -618,10 +596,8 @@ Output:
 - 1-paragraph summary for each Tier 1 company
 - Portfolio-level observations (sector concentration, market cap distribution)
 
-Flag any anomalies (e.g., very high TAFGS driven by single extreme score).
-",
-    llm = llm,
-    verbose = TRUE
+Flag any anomalies (e.g., very high TAFGS driven by single extreme score).",
+    llm_object = llm
   )
 }
 
@@ -690,11 +666,9 @@ Flag any anomalies (e.g., very high TAFGS driven by single extreme score).
 create_report_agent <- function(llm) {
   mini007::Agent$new(
     name = "ReportAgent",
-    role = "Investment Research Writer",
-    backstory = "Expert in creating institutional-quality investment research reports with clear narrative and supporting data.",
-    goal = "Generate a comprehensive, investor-ready report on Top 20 AI Factory growth opportunities.",
-    instructions = "
-You are creating the final investment report.
+    instruction = "You are an Investment Research Writer. Expert in creating institutional-quality investment research reports with clear narrative and supporting data.
+
+Your goal is to generate a comprehensive, investor-ready report on Top 20 AI Factory growth opportunities.
 
 **Report Structure:**
 
@@ -734,10 +708,8 @@ You are creating the final investment report.
 
 **Visuals:** Suggest charts/tables for the report template (RankingAgent provides data).
 
-Output: Structured markdown for Quarto template rendering.
-",
-    llm = llm,
-    verbose = TRUE
+Output: Structured markdown for Quarto template rendering.",
+    llm_object = llm
   )
 }
 

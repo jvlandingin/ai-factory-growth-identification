@@ -1,0 +1,28 @@
+# Project Configuration
+# Controls test behavior and API usage
+
+default:
+  # API Testing - set to false to skip tests that call external APIs
+  run_api_tests: false
+
+  # FMP API settings
+  fmp_rate_limit_rpm: 300  # requests per minute
+  fmp_cache_ttl_hours: 24
+
+  # LLM settings (for future agent integration tests)
+  run_llm_tests: false
+
+# Development environment - enable API tests when actively developing
+development:
+  run_api_tests: true
+  run_llm_tests: false
+
+# CI/CD environment - skip expensive API calls
+ci:
+  run_api_tests: false
+  run_llm_tests: false
+
+# Full integration testing - enable everything (use sparingly)
+integration:
+  run_api_tests: true
+  run_llm_tests: true

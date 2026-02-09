@@ -42,8 +42,7 @@ test_that("get_fmp_api_key throws error when key not set", {
 # ==============================================================================
 
 test_that("fmp_get_income_statement fetches valid data for real ticker", {
-  skip_if(!has_fmp_api_key(), "FMP_API_KEY not available")
-  skip_if_offline()
+  skip_if(!should_run_api_tests(), "API tests disabled in config.yml")
 
   result <- fmp_get_income_statement("NVDA", limit = 3)
 
@@ -55,8 +54,7 @@ test_that("fmp_get_income_statement fetches valid data for real ticker", {
 })
 
 test_that("fmp_get_income_statement throws clear error for invalid ticker", {
-  skip_if(!has_fmp_api_key(), "FMP_API_KEY not available")
-  skip_if_offline()
+  skip_if(!should_run_api_tests(), "API tests disabled in config.yml")
 
   expect_error(
     fmp_get_income_statement("INVALIDTICKER12345"),
@@ -66,8 +64,7 @@ test_that("fmp_get_income_statement throws clear error for invalid ticker", {
 })
 
 test_that("fmp_get_income_statement respects limit parameter", {
-  skip_if(!has_fmp_api_key(), "FMP_API_KEY not available")
-  skip_if_offline()
+  skip_if(!should_run_api_tests(), "API tests disabled in config.yml")
 
   result <- fmp_get_income_statement("AAPL", limit = 2)
 
@@ -75,8 +72,7 @@ test_that("fmp_get_income_statement respects limit parameter", {
 })
 
 test_that("fmp_get_income_statement validates empty responses", {
-  skip_if(!has_fmp_api_key(), "FMP_API_KEY not available")
-  skip_if_offline()
+  skip_if(!should_run_api_tests(), "API tests disabled in config.yml")
 
   # Use a ticker that might return empty data
   # FMP API may return 402 (premium required), 404, or other errors
@@ -92,8 +88,7 @@ test_that("fmp_get_income_statement validates empty responses", {
 # ==============================================================================
 
 test_that("fmp_get_balance_sheet fetches valid data", {
-  skip_if(!has_fmp_api_key(), "FMP_API_KEY not available")
-  skip_if_offline()
+  skip_if(!should_run_api_tests(), "API tests disabled in config.yml")
 
   result <- fmp_get_balance_sheet("NVDA", limit = 3)
 
@@ -103,8 +98,7 @@ test_that("fmp_get_balance_sheet fetches valid data", {
 })
 
 test_that("fmp_get_balance_sheet handles errors gracefully", {
-  skip_if(!has_fmp_api_key(), "FMP_API_KEY not available")
-  skip_if_offline()
+  skip_if(!should_run_api_tests(), "API tests disabled in config.yml")
 
   expect_error(
     fmp_get_balance_sheet("INVALIDTICKER12345"),
@@ -118,8 +112,7 @@ test_that("fmp_get_balance_sheet handles errors gracefully", {
 # ==============================================================================
 
 test_that("fmp_get_profile fetches valid data", {
-  skip_if(!has_fmp_api_key(), "FMP_API_KEY not available")
-  skip_if_offline()
+  skip_if(!should_run_api_tests(), "API tests disabled in config.yml")
 
   result <- fmp_get_profile("NVDA")
 
@@ -132,8 +125,7 @@ test_that("fmp_get_profile fetches valid data", {
 })
 
 test_that("fmp_get_profile returns empty tibble for invalid ticker with warning", {
-  skip_if(!has_fmp_api_key(), "FMP_API_KEY not available")
-  skip_if_offline()
+  skip_if(!should_run_api_tests(), "API tests disabled in config.yml")
 
   # Profile should warn but not error (non-fatal)
   expect_warning(
@@ -151,8 +143,7 @@ test_that("fmp_get_profile returns empty tibble for invalid ticker with warning"
 # ==============================================================================
 
 test_that("fmp_get_income_statement detects low rate limit", {
-  skip_if(!has_fmp_api_key(), "FMP_API_KEY not available")
-  skip_if_offline()
+  skip_if(!should_run_api_tests(), "API tests disabled in config.yml")
   skip("Manual test - only run when rate limit is low")
 
   # This test is skipped by default
@@ -181,8 +172,7 @@ test_that("fmp_get_income_statement handles 429 rate limit error", {
 # ==============================================================================
 
 test_that("HTTP errors return clear error message", {
-  skip_if(!has_fmp_api_key(), "FMP_API_KEY not available")
-  skip_if_offline()
+  skip_if(!should_run_api_tests(), "API tests disabled in config.yml")
 
   # FMP API may return various HTTP errors (402, 404, etc.)
   expect_error(
@@ -193,8 +183,7 @@ test_that("HTTP errors return clear error message", {
 })
 
 test_that("fmp_fetch_company_data aggregates all three endpoints", {
-  skip_if(!has_fmp_api_key(), "FMP_API_KEY not available")
-  skip_if_offline()
+  skip_if(!should_run_api_tests(), "API tests disabled in config.yml")
 
   result <- fmp_fetch_company_data("NVDA")
 
@@ -207,8 +196,7 @@ test_that("fmp_fetch_company_data aggregates all three endpoints", {
 })
 
 test_that("fmp_fetch_company_data handles errors gracefully", {
-  skip_if(!has_fmp_api_key(), "FMP_API_KEY not available")
-  skip_if_offline()
+  skip_if(!should_run_api_tests(), "API tests disabled in config.yml")
 
   result <- fmp_fetch_company_data("INVALIDTICKER12345")
 
@@ -222,8 +210,7 @@ test_that("fmp_fetch_company_data handles errors gracefully", {
 # ==============================================================================
 
 test_that("Income statement has required fields", {
-  skip_if(!has_fmp_api_key(), "FMP_API_KEY not available")
-  skip_if_offline()
+  skip_if(!should_run_api_tests(), "API tests disabled in config.yml")
 
   is_data <- fmp_get_income_statement("AAPL", limit = 3)
 
@@ -238,8 +225,7 @@ test_that("Income statement has required fields", {
 })
 
 test_that("Balance sheet has typical fields", {
-  skip_if(!has_fmp_api_key(), "FMP_API_KEY not available")
-  skip_if_offline()
+  skip_if(!should_run_api_tests(), "API tests disabled in config.yml")
 
   bs_data <- fmp_get_balance_sheet("AAPL", limit = 3)
 
@@ -255,8 +241,7 @@ test_that("Balance sheet has typical fields", {
 # ==============================================================================
 
 test_that("Can fetch data for multiple companies sequentially", {
-  skip_if(!has_fmp_api_key(), "FMP_API_KEY not available")
-  skip_if_offline()
+  skip_if(!should_run_api_tests(), "API tests disabled in config.yml")
 
   tickers <- c("NVDA", "AMD")
   results <- list()

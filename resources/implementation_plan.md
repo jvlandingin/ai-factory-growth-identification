@@ -138,9 +138,7 @@ packages <- c(
 )
 ```
 
-**Environment Variables Required:**
-- `GOOGLE_API_KEY` - For Google Gemini LLM
-- `FMP_API_KEY` - For Financial Modeling Prep API (free at https://financialmodelingprep.com)
+**Environment Variables Required:** - `GOOGLE_API_KEY` - For Google Gemini LLM - `FMP_API_KEY` - For Financial Modeling Prep API (free at https://financialmodelingprep.com)
 
 ------------------------------------------------------------------------
 
@@ -157,32 +155,36 @@ packages <- c(
 
 **Status:** Completed February 7, 2026
 
-**Changes from Original Plan:**
-- ~~Yahoo Finance via tidyquant~~ → **Financial Modeling Prep API** (Yahoo deprecated financial statements)
-- Created new `R/data/fmp_client.R` for FMP API integration
-- Updated `R/data/financial_metrics.R` to use FMP + tidyquant hybrid approach
-- `R/data/company_universe.R` implemented and tested
+**Changes from Original Plan:** - ~~Yahoo Finance via tidyquant~~ → **Financial Modeling Prep API** (Yahoo deprecated financial statements) - Created new `R/data/fmp_client.R` for FMP API integration - Updated `R/data/financial_metrics.R` to use FMP + tidyquant hybrid approach - `R/data/company_universe.R` implemented and tested
 
-**Deliverables:**
--   ✅ `R/data/fmp_client.R` - Custom FMP API client (stable endpoints)
--   ✅ `R/data/financial_metrics.R` - Updated for FMP annual data structure
--   ✅ `R/data/company_universe.R` - Company identification and enrichment
--   ✅ Comprehensive test suite in `tests/`
--   ✅ Data source: FMP API (250 calls/day free tier, sufficient for 30-50 companies)
+**Deliverables:** - ✅ `R/data/fmp_client.R` - Custom FMP API client (stable endpoints) - ✅ `R/data/financial_metrics.R` - Updated for FMP annual data structure - ✅ `R/data/company_universe.R` - Company identification and enrichment - ✅ Comprehensive test suite in `tests/` - ✅ Data source: FMP API (250 calls/day free tier, sufficient for 30-50 companies)
 
-**Test Results:**
-- Operating Margin extraction: ✅ Working
-- Revenue CAGR calculation: ✅ Working
-- Market Cap calculation: ✅ Working
-- Multi-company batch fetching: ✅ Working
+**Test Results:** - Operating Margin extraction: ✅ Working - Revenue CAGR calculation: ✅ Working - Market Cap calculation: ✅ Working - Multi-company batch fetching: ✅ Working
 
 **Documentation:** See `resources/phase2_completion_report.md` for full details
 
-### Phase 3: Scoring Engine
+### Phase 3: Scoring Engine ✅ **COMPLETE**
 
--   Implement `R/scoring/*.R` functions
--   Create `R/agents/agent_tools.R` wrappers
--   Test agents individually
+**Status:** Completed February 8, 2026
+
+**Progress:** - ✅ `R/scoring/margin_scoring.R` - Complete (4 functions, 271 lines) - `calculate_margin_score()` - Converts margin % to 0-5 score with YoY adjustments - `format_margin_data_for_agent()` - Formats data for agent prompts - `parse_margin_score()` - Extracts JSON from agent responses - `validate_margin_score()` - Validates score range and alignment - ✅ `tests/testthat/test-margin_scoring.R` - Complete (44 tests, comprehensive coverage) - ✅ `R/scoring/moat_scoring.R` - Complete (4 functions, 217 lines) - `format_moat_context()` - Formats company context for agent prompts - `parse_moat_score()` - Extracts 4-dimension moat scores from JSON - `validate_moat_score()` - Validates scores and dimension averaging - `calculate_moat_score()` - Helper for averaging 4 moat dimensions - ✅ `tests/testthat/test-moat_scoring.R` - Complete (42 tests, full coverage) - ✅ `R/scoring/risk_adjustment.R` - Complete (4 functions, 218 lines) - `parse_risk_discount()` - Extracts 3-component risk analysis from JSON - `validate_risk_discount()` - Validates ranges (execution ≤20%, cyclicality/concentration ≤15%, total ≤50%) - `calculate_risk_discount()` - Helper for summing risk components (capped at 50%) - `format_risk_context()` - Formats company context with risk guidance - ✅ `tests/testthat/test-risk_adjustment.R` - Complete (41 tests, comprehensive coverage) - ✅ `R/scoring/growth_forecasting.R` - Complete (4 functions, 240 lines) - `format_growth_data_for_agent()` - Formats historical + AI context for agent prompts - `parse_growth_forecast()` - Extracts base/bull/bear CAGR scenarios from JSON - `validate_growth_forecast()` - Validates scenario ordering (bull\>base\>bear) and ranges - `calculate_blended_cagr()` - AI-weighted CAGR blending formula - ✅ `tests/testthat/test-growth_forecasting.R` - Complete (46 tests, comprehensive coverage) - ✅ `R/scoring/tafgs_calculation.R` - Complete (5 functions, 282 lines) - `calculate_tafgs()` - Core TAFGS formula: (Moat×Margin) × Growth × (1-Risk) - `calculate_company_tafgs()` - Single company with component breakdown - `rank_companies_by_tafgs()` - Rank and assign tiers (Tier 1: ranks 1-5, etc.) - `identify_tafgs_anomalies()` - Flag extreme/inconsistent scores for review - `create_tafgs_summary_table()` - Formatted Top 20 table for reporting - ✅ `tests/testthat/test-tafgs_calculation.R` - Complete (52 tests, comprehensive coverage) - ✅ Update `R/agents/agent_tools.R` wrappers - Complete - Replaced `extract_margin_data()` placeholder with real implementation - Replaced `extract_growth_data()` placeholder with real implementation - Both now integrate with Phase 2 financial_metrics.R functions
+
+**Test Summary:** - Total new tests: 225 (44 margin + 42 moat + 41 risk + 46 growth + 52 TAFGS) - All 5 scoring modules complete with comprehensive test coverage - Integration with existing data layer (Phase 2) verified
+
+**Test Infrastructure Enhancements (February 8, 2026):** - ✅ Created `config.yml` - Project-wide configuration for test behavior - Controls API/LLM test execution to prevent wasting API credits - Default: `run_api_tests: false` (all 29 FMP API tests skipped) - Modes: default, development, ci, integration - ✅ Updated `tests/testthat/setup.R` - Added config loading and helper functions - `should_run_api_tests()` - Replaces manual skip_if checks - `should_run_llm_tests()` - Future-proofing for agent tests - Auto-sources all Phase 3 scoring modules - ✅ Updated test files to use config system - `test-fmp_client.R` - Uses `should_run_api_tests()` - `test-financial_metrics.R` - Uses `should_run_api_tests()` - ✅ Installed `config` package via renv
+
+**Final Test Results:**
+
+```         
+✅ FAIL 0 | WARN 5 | SKIP 29 | PASS 579
+```
+
+-   Zero failures across all Phase 2 + Phase 3 modules
+-   29 API tests properly skipped (no API usage during normal test runs)
+-   579 passing tests (120 from Phase 2 + 225 from Phase 3 + 234 from Phase 1/baseline)
+-   5 minor warnings (dplyr deprecation `cur_data()` → `pick()`, non-blocking)
+
+**Bug Fixes:** - Fixed growth_forecasting.R sourcing issue (robust multi-path detection) - Fixed moat_scoring.R validation tolerance (floating-point precision with epsilon) - Fixed tafgs_calculation.R deprecation (`cur_data()` → `pick()`) - Fixed test data to use realistic TAFGS values (\<100 for non-anomaly tests)
 
 ### Phase 4: Pipeline Integration
 
@@ -232,7 +234,7 @@ packages <- c(
 create_llm_config <- function() {
   list(
     provider = "google",
-    model = "gemini-1.5-pro",
+    model = "gemini-2.5-flash",
     api_key_env = "GOOGLE_API_KEY"
   )
 }
@@ -240,7 +242,7 @@ create_llm_config <- function() {
 # Create LLM for agents
 llm <- ellmer::chat_google(
   system_prompt = "...",
-  model = "gemini-1.5-pro"
+  model = "gemini-2.5-flash"
 )
 ```
 

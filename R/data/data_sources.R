@@ -10,7 +10,7 @@
 #'
 #' @return List with LLM provider configuration containing:
 #'   - provider: "google"
-#'   - model: "gemini-1.5-pro"
+#'   - model: "gemini-2.5-flash"
 #'   - api_key_env: Name of environment variable for API key
 #'   - temperature: 0.2 (low for consistent, deterministic scoring)
 #'   - max_tokens: 8192 (sufficient for detailed responses)
@@ -32,7 +32,7 @@ create_llm_config <- function() {
     model = "gemini-2.5-flash",
     api_key_env = "GOOGLE_API_KEY",
     temperature = 0.2, # Lower temperature for more consistent scoring
-    max_tokens = 8192
+    max_tokens = 16384  # Increased for company ingestion (30-50 companies × ~200 tokens each)
   )
 }
 

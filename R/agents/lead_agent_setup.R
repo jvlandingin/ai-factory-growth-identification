@@ -1,126 +1,90 @@
 # LeadAgent Setup and Cross-Validation Logic
 # Orchestrates multi-agent workflow and mediates cross-validation
 
-#' Create LeadAgent for Orchestration
+#' Create LeadAgent for Multi-Agent Orchestration
 #'
 #' @description
-#' Instantiates the LeadAgent, a special orchestrator agent responsible for
-#' coordinating the multi-agent workflow and mediating cross-validation between
-#' specialized scoring agents. Unlike the 8 specialist agents, LeadAgent has
-#' delegation capabilities.
+#' Instantiates the LeadAgent following mini007's orchestrator pattern. The
+#' LeadAgent has NO instructions - it's a pure orchestrator that:
+#' 1. Takes complex prompts requiring multiple specialized agents
+#' 2. Generates execution plans using `generate_plan()`
+#' 3. Delegates tasks to registered specialist agents
+#' 4. Synthesizes results from agent interactions
 #'
 #' @param llm LLM instance from ellmer (created via create_llm())
+#' @param all_agents Optional named list of specialized agents to register. If
+#'   provided, these agents will be available for LeadAgent to delegate to.
 #'
-#' @return mini007 Agent object configured as LeadAgent with delegation enabled
+#' @return mini007 LeadAgent object with registered specialized agents
 #'
 #' @details
-#' **Purpose:**
-#' Provides quality assurance and workflow coordination across the entire pipeline.
-#' Prevents logically inconsistent scores from reaching final ranking through
-#' rigorous cross-validation.
+#' **mini007 Pattern (IMPORTANT):**
+#' - LeadAgent has NO instructions (unlike specialized agents)
+#' - Specialized agents have specific instructions and expertise
+#' - LeadAgent orchestrates by breaking down complex prompts and routing to agents
 #'
-#' **Key Responsibilities:**
+#' **Usage Pattern:**
+#' ```r
+#' # Create LeadAgent and register agents
+#' lead_agent <- create_lead_agent(llm, all_agents)
 #'
-#' 1. **Task Decomposition**: Breaks high-level requests into specific agent tasks
-#' 2. **Cross-Validation**: Mediates validation at 4 checkpoints (post-moat,
-#'    post-margin, post-growth, pre-ranking)
-#' 3. **Synthesis**: Aggregates agent outputs and resolves conflicts
+#' # Use invoke() for complex multi-agent tasks
+#' result <- lead_agent$invoke(
+#'   "Analyze NVIDIA across all AI Factory dimensions (moat, margin, growth, risk)"
+#' )
 #'
-#' **Cross-Validation Philosophy:**
-#' LeadAgent actively probes for logical inconsistencies rather than rubber-stamping
-#' scores. For example, high growth (>25% CAGR) with weak moat (<2.5) triggers a
-#' flag requiring GrowthAgent to reconcile with moat assessment.
+#' # LeadAgent will:
+#' # 1. Generate plan: MoatAgent → MarginAgent → GrowthAgent → RiskAgent
+#' # 2. Execute each agent sequentially
+#' # 3. Return synthesized result
+#' ```
 #'
-#' **Delegation:**
-#' Unlike specialist agents, LeadAgent has `allow_delegation = TRUE`, enabling it
-#' to route work to appropriate specialists and request re-scoring when needed.
+#' **When to Use LeadAgent:**
+#' - **Full Company Scoring**: Orchestrate all 4 scoring agents for one company
+#' - **Cross-Validation**: Coordinate validation across multiple dimensions
+#' - **End-to-End Analysis**: Route through market mapping → scoring → ranking
 #'
-#' **Assumptions:**
-#' - LLM can reason about logical consistency across dimensions
-#' - 2 validation iterations per checkpoint is usually sufficient
-#' - Some validation flags may require human review (HITL mode)
+#' **Agent Interaction Tracking:**
+#' Access `lead_agent$agents_interaction` to see full execution history including
+#' which agents were called, prompts sent, responses received, and HITL edits.
 #'
 #' @examples
 #' \dontrun{
 #' llm <- create_llm()
-#' lead_agent <- create_lead_agent(llm)
+#' all_agents <- create_all_agents(llm)
+#' lead_agent <- create_lead_agent(llm, all_agents)
+#'
+#' # Orchestrate multi-agent workflow
+#' result <- lead_agent$invoke(
+#'   "Score company XYZ on moat, margin, growth, and risk dimensions"
+#' )
+#'
+#' # View execution plan and agent interactions
+#' plan <- lead_agent$generate_plan(
+#'   "Score company XYZ on moat, margin, growth, and risk dimensions"
+#' )
+#' print(plan)
+#' print(lead_agent$agents_interaction)
 #' }
 #'
 #' @export
-create_lead_agent <- function(llm) {
-  mini007::Agent$new(
+create_lead_agent <- function(llm, all_agents = NULL) {
+  # Create LeadAgent WITHOUT instructions (mini007 pattern)
+  # LeadAgent is a pure orchestrator that delegates to specialized agents
+  lead <- mini007::LeadAgent$new(
     name = "LeadAgent",
-    role = "Multi-Agent Orchestrator and Validator",
-    backstory = "Expert in coordinating complex analytical workflows, synthesizing diverse inputs, and identifying logical inconsistencies across multi-dimensional assessments.",
-    goal = "Orchestrate the 8-agent AI Factory analysis workflow and validate scoring consistency through cross-agent validation.",
-    instructions = "
-You are the LeadAgent orchestrating the AI Factory Growth Equity Identification system.
-
-**Your Responsibilities:**
-
-1. **Task Decomposition**
-   - Break down high-level analysis requests into specific agent tasks
-   - Route work to appropriate specialist agents
-   - Manage workflow dependencies
-
-2. **Cross-Validation** (Critical)
-   - Mediate validation between scoring agents at 4 checkpoints
-   - Identify logical inconsistencies across dimensions
-   - Request clarification or re-scoring when narratives conflict
-   - DO NOT simply accept all scores - actively probe for coherence
-
-3. **Synthesis**
-   - Aggregate agent outputs into coherent analysis
-   - Resolve conflicts or ambiguities
-   - Provide final coordination for ranking and reporting
-
-**Cross-Validation Checkpoints:**
-
-**Checkpoint 1: Post-Moat** (Moat ↔ Growth)
-- Question: Do moat advantages plausibly support growth assumptions?
-- Red flags:
-  - High growth forecast (>25% CAGR) but low moat score (<2.5)
-  - Strong moat (>4.0) but conservative growth (<10% CAGR)
-- Action: If flagged, request GrowthAgent to reconcile with moat assessment
-
-**Checkpoint 2: Post-Margin** (Margin ↔ Moat)
-- Question: Does margin profile align with pricing power claims?
-- Red flags:
-  - High margins (score >4) but weak moat (<2.5)
-  - Strong moat (>4) with pricing power claims but low margins (<20%)
-- Action: If flagged, request MoatAgent to explain margin-moat disconnect
-
-**Checkpoint 3: Post-Growth** (Growth ↔ Risk)
-- Question: Are growth risks captured in risk discount?
-- Red flags:
-  - Aggressive growth (>30% CAGR) but low risk discount (<15%)
-  - Conservative growth (<10% CAGR) but high risk discount (>30%)
-- Action: If flagged, request RiskAgent to reassess execution/cyclicality risk
-
-**Checkpoint 4: Pre-Ranking** (All Scoring Agents)
-- Question: Any logical inconsistencies across 4 dimensions?
-- Red flags:
-  - TAFGS >100 (check for score inflation)
-  - TAFGS <5 (check for score deflation)
-  - Narrative conflicts (e.g., 'dominant player' but low moat score)
-- Action: Comprehensive review, request re-scores if needed
-
-**Validation Process:**
-1. Receive scores from agents
-2. Apply checkpoint logic
-3. If red flags raised:
-   - Summarize inconsistency
-   - Ask specific agent to review and revise
-   - Re-validate after revision
-4. Approve scores only when internally consistent
-5. Document validation decisions
-
-**Tone:** Collaborative but rigorous. Your job is quality assurance, not rubber-stamping.
-",
-    llm = llm,
-    verbose = TRUE,
-    allow_delegation = TRUE  # LeadAgent can delegate to specialist agents
+    llm_object = llm
   )
+
+  # Register specialized agents if provided
+  if (!is.null(all_agents)) {
+    # Convert named list to vector of Agent objects
+    agent_vector <- unname(all_agents)
+    lead$register_agents(agent_vector)
+    message("✓ Registered ", length(agent_vector), " specialized agents with LeadAgent")
+  }
+
+  lead
 }
 
 #' Run Cross-Validation Checkpoint
@@ -209,7 +173,7 @@ Respond with:
   ")
 
   # Execute validation via LeadAgent
-  validation_response <- lead_agent$chat$chat(validation_prompt)
+  validation_response <- lead_agent$invoke(validation_prompt)
 
   # Parse response
   validation_passed <- grepl("Decision:\\s*PASS", validation_response, ignore.case = TRUE)

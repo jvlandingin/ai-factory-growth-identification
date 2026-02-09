@@ -48,10 +48,17 @@ build_company_universe <- function(agent_output) {
     stop("agent_output must be a data frame or tibble")
   }
 
-  required_cols <- c("company_name", "ticker", "primary_segment", "ai_exposure_level")
+  required_cols <- c(
+    "company_name",
+    "ticker",
+    "primary_segment",
+    "ai_exposure_level"
+  )
   missing_cols <- setdiff(required_cols, names(agent_output))
   if (length(missing_cols) > 0) {
-    stop(glue::glue("Missing required columns: {paste(missing_cols, collapse = ', ')}"))
+    stop(glue::glue(
+      "Missing required columns: {paste(missing_cols, collapse = ', ')}"
+    ))
   }
 
   # Build universe
@@ -75,7 +82,9 @@ build_company_universe <- function(agent_output) {
       added_date
     )
 
-  message(glue::glue("✓ Built company universe with {nrow(universe)} companies"))
+  message(glue::glue(
+    "✓ Built company universe with {nrow(universe)} companies"
+  ))
 
   universe
 }
@@ -126,12 +135,22 @@ build_company_universe <- function(agent_output) {
 #' }
 #'
 #' @export
-enrich_universe_with_financials <- function(universe, years = 3, parallel = TRUE) {
-  message(glue::glue("Fetching financial data for {nrow(universe)} companies..."))
+enrich_universe_with_financials <- function(
+  universe,
+  years = 3,
+  parallel = TRUE
+) {
+  message(glue::glue(
+    "Fetching financial data for {nrow(universe)} companies..."
+  ))
 
   # Fetch financials for all tickers
   tickers <- universe$ticker
-  financials_list <- fetch_multiple_financials(tickers, years = years, parallel = parallel)
+  financials_list <- fetch_multiple_financials(
+    tickers,
+    years = years,
+    parallel = parallel
+  )
 
   # Create financial summaries
   financial_summaries <- purrr::map_dfr(
@@ -157,8 +176,12 @@ enrich_universe_with_financials <- function(universe, years = 3, parallel = TRUE
   enriched$financial_data <- financials_list[enriched$ticker]
 
   message(glue::glue("✓ Enriched universe with financial data"))
-  message(glue::glue("  Complete data: {sum(enriched$data_quality == 'Complete')} companies"))
-  message(glue::glue("  Incomplete data: {sum(enriched$data_quality == 'Incomplete')} companies"))
+  message(glue::glue(
+    "  Complete data: {sum(enriched$data_quality == 'Complete')} companies"
+  ))
+  message(glue::glue(
+    "  Incomplete data: {sum(enriched$data_quality == 'Incomplete')} companies"
+  ))
 
   enriched
 }
@@ -200,10 +223,12 @@ enrich_universe_with_financials <- function(universe, years = 3, parallel = TRUE
 #' }
 #'
 #' @export
-filter_universe_by_quality <- function(enriched_universe,
-                                       require_complete_data = TRUE,
-                                       min_market_cap_billions = 0.5,
-                                       exclude_tickers = NULL) {
+filter_universe_by_quality <- function(
+  enriched_universe,
+  require_complete_data = TRUE,
+  min_market_cap_billions = 0.5,
+  exclude_tickers = NULL
+) {
   original_count <- nrow(enriched_universe)
 
   filtered <- enriched_universe %>%
@@ -216,8 +241,10 @@ filter_universe_by_quality <- function(enriched_universe,
 
   if (!is.null(min_market_cap_billions)) {
     filtered <- filtered %>%
-      dplyr::filter(!is.na(market_cap_billions),
-                   market_cap_billions >= min_market_cap_billions)
+      dplyr::filter(
+        !is.na(market_cap_billions),
+        market_cap_billions >= min_market_cap_billions
+      )
   }
 
   if (!is.null(exclude_tickers)) {
@@ -369,10 +396,19 @@ create_universe_summary <- function(universe) {
 #' }
 #'
 #' @export
-export_universe_to_csv <- function(universe, output_path = "data-raw/company_universe.csv") {
+export_universe_to_csv <- function(
+  universe,
+  output_path = "data-raw/company_universe.csv"
+) {
   # Remove nested list columns
   flat_universe <- universe %>%
-    dplyr::select(-dplyr::any_of(c("financial_data", "key_drivers", "representative_companies")))
+    dplyr::select(
+      -dplyr::any_of(c(
+        "financial_data",
+        "key_drivers",
+        "representative_companies"
+      ))
+    )
 
   # Ensure output directory exists
   output_dir <- dirname(output_path)
