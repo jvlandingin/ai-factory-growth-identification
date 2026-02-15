@@ -64,7 +64,15 @@ calculate_company_tafgs <- function(company_scores) {
   # Extract fields
   company_name <- company_scores$company_name %||% "Unknown"
   ticker <- company_scores$ticker %||% NA_character_
-  segment <- company_scores$segment %||% company_scores$primary_segment %||% NA_character_
+
+  # Handle segment column name (could be 'segment' or 'primary_segment')
+  segment <- if ("segment" %in% names(company_scores)) {
+    company_scores$segment
+  } else if ("primary_segment" %in% names(company_scores)) {
+    company_scores$primary_segment
+  } else {
+    NA_character_
+  }
 
   moat <- as.numeric(company_scores$moat_score %||% NA)
   margin <- as.numeric(company_scores$margin_score %||% NA)

@@ -7,7 +7,7 @@ According to mini007 architecture, **LeadAgent is a pure orchestrator** that: - 
 ## Key Difference from Specialized Agents
 
 | Agent Type | Instructions | Role |
-|--------------------------|-----------------------------|-----------------|
+|--------------------------|----------------------------|------------------|
 | **Specialized Agents** | ✅ Detailed instructions | Domain experts (MoatAgent, MarginAgent, etc.) |
 | **LeadAgent** | ❌ No instructions | Pure orchestrator/coordinator |
 

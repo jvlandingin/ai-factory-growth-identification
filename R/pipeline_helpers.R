@@ -1,6 +1,78 @@
 # Pipeline Helper Functions
 # Convenience functions for targets pipeline orchestration
 
+#' Normalize Segment Names
+#'
+#' Handles variations in segment naming (e.g., "Compute" vs "Compute Hardware").
+#' Maps all variations to canonical segment names.
+#'
+#' @param segment_name Character string with segment name (any variation)
+#'
+#' @return Character string with normalized segment name
+#'
+#' @details
+#' **Purpose:**
+#' The pipeline uses segment names in multiple places:
+#' - MarketMappingAgent output (full names like "Compute Hardware")
+#' - CompanyIngestionAgent output (short names like "Compute")
+#' - Manual data entry (various formats)
+#'
+#' This function normalizes all variations to match market_mapping segment_name field.
+#'
+#' **Segment Mappings:**
+#' - Infrastructure → Infrastructure
+#' - Compute/Compute Hardware/GPU/Processors → Compute Hardware
+#' - Networking/Network → Networking
+#' - Power/Cooling/Power & Cooling → Power & Cooling
+#' - Software/AI Software/ML Software → Software
+#'
+#' @examples
+#' normalize_segment_name("Compute")  # Returns "Compute Hardware"
+#' normalize_segment_name("Power")    # Returns "Power & Cooling"
+#'
+#' @keywords internal
+normalize_segment_name <- function(segment_name) {
+  # Handle NULL input
+  if (is.null(segment_name)) {
+    return(NA_character_)
+  }
+
+  # Vectorized: handle NA values element-wise
+  if (length(segment_name) == 0) {
+    return(character(0))
+  }
+
+  # Convert to lowercase for matching (preserves NA)
+  segment_lower <- tolower(trimws(segment_name))
+
+  # Map variations to canonical names (vectorized with dplyr::case_when)
+  normalized <- dplyr::case_when(
+    # Handle NA first
+    is.na(segment_name) ~ NA_character_,
+
+    # Infrastructure
+    grepl("infrastructure", segment_lower, ignore.case = TRUE) ~ "Infrastructure",
+
+    # Compute Hardware
+    grepl("compute|gpu|processor|chip|semiconductor", segment_lower, ignore.case = TRUE) ~ "Compute Hardware",
+
+    # Networking
+    grepl("network|ethernet", segment_lower, ignore.case = TRUE) ~ "Networking",
+
+    # Power & Cooling
+    grepl("power|cooling|thermal|hvac", segment_lower, ignore.case = TRUE) ~ "Power & Cooling",
+
+    # Software
+    grepl("software|platform|ml|ai", segment_lower, ignore.case = TRUE) ~ "Software",
+
+    # Default: return original (with trimmed whitespace)
+    TRUE ~ trimws(segment_name)
+  )
+
+  return(normalized)
+}
+
+
 #' Create All Agents
 #'
 #' Creates all 8 specialized agents for the AI Factory scoring pipeline.
@@ -120,14 +192,18 @@ score_single_company <- function(company_row, all_agents, market_mapping) {
   scoring_status <- "success"
 
   # Extract segment CAGR from market mapping
+  # Normalize segment names (handle variations like "Compute" vs "Compute Hardware")
+  normalized_segment <- normalize_segment_name(primary_segment)
+
   segment_cagr <- market_mapping %>%
-    dplyr::filter(segment_name == primary_segment) %>%
+    dplyr::mutate(normalized_name = normalize_segment_name(segment_name)) %>%
+    dplyr::filter(normalized_name == normalized_segment) %>%
     dplyr::pull(estimated_cagr) %>%
     dplyr::first()
 
   if (is.na(segment_cagr) || length(segment_cagr) == 0) {
     segment_cagr <- 20  # Default fallback
-    warning(glue::glue("No segment CAGR found for {primary_segment}, using default 20%"))
+    warning(glue::glue("No segment CAGR found for '{primary_segment}' (normalized: '{normalized_segment}'). Using default 20%. Available segments: {paste(unique(market_mapping$segment_name), collapse = ', ')}"))
   }
 
   # 1. Run Moat Agent

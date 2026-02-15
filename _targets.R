@@ -234,7 +234,7 @@ list(
   tar_target(
     name = test_company_scores_v2,
     command = {
-      test_subset <- company_universe_final %>% dplyr::slice(1:3)
+      test_subset <- company_universe_final
       score_all_companies_v2(
         company_universe_final = test_subset,
         lead_agent = lead_agent,

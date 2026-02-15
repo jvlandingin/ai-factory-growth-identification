@@ -46,14 +46,18 @@ score_single_company_v2 <- function(company_row, lead_agent, market_mapping) {
   message(glue::glue("Scoring {company_name} ({ticker}) via LeadAgent..."))
 
   # Extract segment CAGR from market mapping
+  # Normalize segment names (handle variations like "Compute" vs "Compute Hardware")
+  normalized_segment <- normalize_segment_name(primary_segment)
+
   segment_cagr <- market_mapping %>%
-    dplyr::filter(segment_name == primary_segment) %>%
+    dplyr::mutate(normalized_name = normalize_segment_name(segment_name)) %>%
+    dplyr::filter(normalized_name == normalized_segment) %>%
     dplyr::pull(estimated_cagr) %>%
     dplyr::first()
 
   if (is.na(segment_cagr) || length(segment_cagr) == 0) {
     segment_cagr <- 20  # Default fallback
-    warning(glue::glue("No segment CAGR found for {primary_segment}, using default 20%"))
+    warning(glue::glue("No segment CAGR found for '{primary_segment}' (normalized: '{normalized_segment}'). Using default 20%. Available segments: {paste(unique(market_mapping$segment_name), collapse = ', ')}"))
   }
 
   # Build comprehensive scoring prompt for LeadAgent
@@ -254,7 +258,8 @@ parse_leadagent_scoring_response <- function(response) {
   tryCatch(
     {
       # Extract JSON from response (may be wrapped in markdown code blocks)
-      json_match <- stringr::str_extract(response, "\\{.*\\}", dotall = TRUE)
+      # Use regex that matches across newlines with (?s) flag
+      json_match <- stringr::str_extract(response, "(?s)\\{.*\\}")
 
       if (is.na(json_match)) {
         stop("No JSON found in LeadAgent response")
