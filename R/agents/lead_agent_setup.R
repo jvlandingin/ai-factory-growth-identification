@@ -284,11 +284,21 @@ build_score_summary <- function(scores) {
 #' }
 #'
 #' @export
-run_full_validation <- function(company_scores, lead_agent, max_iterations = 2) {
+run_full_validation <- function(
+  company_scores,
+  lead_agent,
+  max_iterations = 2,
+  checkpoints = c("post_moat", "post_margin", "post_growth", "pre_ranking"),
+  rescore_on_flag = FALSE,
+  all_agents = NULL
+) {
   validation_log <- list()
   current_scores <- company_scores
 
-  checkpoints <- c("post_moat", "post_margin", "post_growth", "pre_ranking")
+  if (rescore_on_flag && is.null(all_agents)) {
+    warning("rescore_on_flag = TRUE but all_agents not provided. Falling back to flag-only.")
+    rescore_on_flag <- FALSE
+  }
 
   for (checkpoint in checkpoints) {
     iteration <- 0
@@ -314,12 +324,21 @@ run_full_validation <- function(company_scores, lead_agent, max_iterations = 2) 
         message(glue::glue("✓ {checkpoint} validation PASSED"))
       } else {
         message(glue::glue("⚠ {checkpoint} validation FLAGGED - iteration {iteration}"))
-        message(glue::glue("Feedback: {validation_result$response}"))
 
-        # In a full implementation, this would trigger agent re-scoring
-        # For now, we log the flag and proceed
-        if (iteration == max_iterations) {
-          warning(glue::glue("{checkpoint} did not pass after {max_iterations} iterations. Proceeding with current scores."))
+        if (rescore_on_flag && iteration < max_iterations) {
+          # Re-score the flagged agents with validation feedback
+          message(glue::glue("  Re-scoring flagged agents for {checkpoint}..."))
+          current_scores <- rescore_flagged_agents(
+            company_scores = current_scores,
+            checkpoint_name = checkpoint,
+            feedback = validation_result$response,
+            all_agents = all_agents
+          )
+        } else if (iteration == max_iterations) {
+          warning(glue::glue(
+            "{checkpoint} did not pass after {max_iterations} iterations. ",
+            "Proceeding with current scores."
+          ))
         }
       }
     }
@@ -330,6 +349,128 @@ run_full_validation <- function(company_scores, lead_agent, max_iterations = 2) 
     validation_log = validation_log,
     fully_validated = all(purrr::map_lgl(validation_log, ~.$passed))
   )
+}
+
+
+#' Re-score Flagged Agents with Validation Feedback
+#'
+#' When cross-validation flags an inconsistency, this function re-invokes the
+#' relevant agents with a targeted prompt containing their original score and
+#' the validator's feedback. This is cheaper than a full re-score because we
+#' skip the financial data lookup and just ask the agent to reconsider.
+#'
+#' @param company_scores 1-row tibble with current scores (list columns)
+#' @param checkpoint_name Which checkpoint flagged (determines which agents to re-run)
+#' @param feedback Validation feedback text from LeadAgent
+#' @param all_agents Named list of agent instances
+#'
+#' @return Updated company_scores tibble with revised scores for flagged agents
+#'
+#' @keywords internal
+rescore_flagged_agents <- function(
+  company_scores,
+  checkpoint_name,
+  feedback,
+  all_agents
+) {
+  # Map checkpoint to agent names and score column names
+  checkpoint_agents <- list(
+    post_moat = list(
+      agents = c("moat", "growth"),
+      columns = c("moat_score", "growth_forecast"),
+      score_fields = c("overall_score", "base_cagr")
+    ),
+    post_margin = list(
+      agents = c("margin", "moat"),
+      columns = c("margin_score", "moat_score"),
+      score_fields = c("margin_score", "overall_score")
+    ),
+    post_growth = list(
+      agents = c("growth", "risk"),
+      columns = c("growth_forecast", "risk_discount"),
+      score_fields = c("base_cagr", "total_discount")
+    ),
+    pre_ranking = list(
+      agents = c("moat", "margin", "growth", "risk"),
+      columns = c("moat_score", "margin_score", "growth_forecast", "risk_discount"),
+      score_fields = c("overall_score", "margin_score", "base_cagr", "total_discount")
+    )
+  )
+
+  mapping <- checkpoint_agents[[checkpoint_name]]
+  if (is.null(mapping)) return(company_scores)
+
+  company_name <- company_scores$company_name
+
+  # Unwrap helper for tibble list columns
+  unwrap <- function(x) {
+    if (is.list(x) && length(x) == 1 && is.list(x[[1]])) x[[1]] else x
+  }
+
+  for (idx in seq_along(mapping$agents)) {
+    agent_name <- mapping$agents[idx]
+    col_name <- mapping$columns[idx]
+    score_field <- mapping$score_fields[idx]
+
+    agent <- all_agents[[agent_name]]
+    if (is.null(agent)) {
+      warning(glue::glue("Agent '{agent_name}' not found in all_agents. Skipping rescore."))
+      next
+    }
+
+    # Get current score for this agent
+    current_score <- unwrap(company_scores[[col_name]])
+    current_value <- current_score[[score_field]]
+    narrative <- current_score$narrative %||% "No narrative available"
+
+    # Build targeted rescore prompt
+    rescore_prompt <- glue::glue(
+      "
+**Re-assessment Request for {company_name}**
+
+You previously scored this company. A cross-validation review has flagged a potential inconsistency.
+
+**Your previous score:**
+- {score_field}: {current_value}
+- Narrative: {narrative}
+
+**Validation feedback:**
+{feedback}
+
+**Your task:**
+Reconsider your assessment in light of this feedback. If the feedback raises valid concerns,
+adjust your score accordingly. If you believe your original score is justified, explain why.
+
+Respond with the SAME JSON format as your original assessment.
+      "
+    )
+
+    # Re-invoke the agent
+    new_score <- tryCatch(
+      {
+        response <- agent$invoke(rescore_prompt)
+        parsed <- parse_agent_json_response(response, agent_name)
+        message(glue::glue(
+          "  {agent_name}: {score_field} {current_value} -> {parsed[[score_field]]}"
+        ))
+        parsed
+      },
+      error = function(e) {
+        warning(glue::glue(
+          "Rescore failed for {agent_name} on {company_name}: {e$message}. Keeping original."
+        ))
+        current_score
+      }
+    )
+
+    # Update the score in company_scores
+    company_scores[[col_name]] <- list(new_score)
+
+    # Rate limiting between agent calls
+    Sys.sleep(2)
+  }
+
+  company_scores
 }
 
 #' Extract Relevant Scores for Checkpoint
@@ -361,25 +502,32 @@ run_full_validation <- function(company_scores, lead_agent, max_iterations = 2) 
 #'
 #' @keywords internal
 extract_checkpoint_scores <- function(company_scores, checkpoint_name) {
+  # When company_scores is a 1-row tibble, list columns like $moat_score
+
+  # return a list of length 1 wrapping the actual score list. Unwrap with [[1]].
+  unwrap <- function(x) {
+    if (is.list(x) && length(x) == 1 && is.list(x[[1]])) x[[1]] else x
+  }
+
   switch(
     checkpoint_name,
     post_moat = list(
-      moat = company_scores$moat_score,
-      growth = company_scores$growth_forecast
+      moat = unwrap(company_scores$moat_score),
+      growth = unwrap(company_scores$growth_forecast)
     ),
     post_margin = list(
-      margin = company_scores$margin_score,
-      moat = company_scores$moat_score
+      margin = unwrap(company_scores$margin_score),
+      moat = unwrap(company_scores$moat_score)
     ),
     post_growth = list(
-      growth = company_scores$growth_forecast,
-      risk = company_scores$risk_discount
+      growth = unwrap(company_scores$growth_forecast),
+      risk = unwrap(company_scores$risk_discount)
     ),
     pre_ranking = list(
-      moat = company_scores$moat_score,
-      margin = company_scores$margin_score,
-      growth = company_scores$growth_forecast,
-      risk = company_scores$risk_discount,
+      moat = unwrap(company_scores$moat_score),
+      margin = unwrap(company_scores$margin_score),
+      growth = unwrap(company_scores$growth_forecast),
+      risk = unwrap(company_scores$risk_discount),
       tafgs_preview = calculate_tafgs_preview(company_scores)
     )
   )
@@ -424,10 +572,23 @@ extract_checkpoint_scores <- function(company_scores, checkpoint_name) {
 #'
 #' @keywords internal
 calculate_tafgs_preview <- function(scores) {
-  moat <- if (is.list(scores$moat_score)) scores$moat_score$overall_score else scores$moat_score
-  margin <- if (is.list(scores$margin_score)) scores$margin_score$margin_score else scores$margin_score
-  growth <- if (is.list(scores$growth_forecast)) scores$growth_forecast$base_cagr else scores$growth_forecast
-  risk <- if (is.list(scores$risk_discount)) scores$risk_discount$total_discount else scores$risk_discount
+  # Unwrap list columns from 1-row tibble (list of length 1 wrapping actual list)
+  unwrap <- function(x) {
+    if (is.list(x) && length(x) == 1 && is.list(x[[1]])) x[[1]] else x
+  }
+
+  moat_data <- unwrap(scores$moat_score)
+  margin_data <- unwrap(scores$margin_score)
+  growth_data <- unwrap(scores$growth_forecast)
+  risk_data <- unwrap(scores$risk_discount)
+
+  moat <- if (is.list(moat_data)) moat_data$overall_score else moat_data
+  margin <- if (is.list(margin_data)) margin_data$margin_score else margin_data
+  growth <- if (is.list(growth_data)) growth_data$base_cagr else growth_data
+  risk <- if (is.list(risk_data)) risk_data$total_discount else risk_data
+
+  # Handle risk as percentage (0-50) vs decimal (0-0.50)
+  if (!is.null(risk) && !is.na(risk) && risk > 1) risk <- risk / 100
 
   (moat * margin) * growth * (1 - risk)
 }

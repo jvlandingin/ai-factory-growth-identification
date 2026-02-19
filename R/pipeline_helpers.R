@@ -483,3 +483,165 @@ Scoring complete!
 
   return(all_scores)
 }
+
+
+#' Validate All Company Scores
+#'
+#' Orchestrates cross-validation for company scores using LeadAgent.
+#' All settings are read from config.yml unless overridden via arguments:
+#' - validation_checkpoints: which checkpoints to run (default: pre_ranking)
+#' - validation_max_iterations: retry attempts per checkpoint (default: 1)
+#' - validation_rescore_on_flag: re-invoke agents with feedback (default: false)
+#'
+#' @param all_company_scores Tibble from Stage 4 (score_all_companies output)
+#' @param lead_agent LeadAgent instance for validation orchestration
+#' @param all_agents Named list of agents (needed only when rescore_on_flag = TRUE)
+#' @param checkpoints Character vector of checkpoints. NULL = read from config.
+#' @param max_iterations Max iterations per checkpoint. NULL = read from config.
+#' @param rescore_on_flag Re-score flagged agents with feedback. NULL = read from config.
+#'
+#' @return Tibble with validated scores plus validation metadata
+#'
+#' @export
+validate_all_company_scores <- function(
+  all_company_scores,
+  lead_agent,
+  all_agents = NULL,
+  checkpoints = NULL,
+  max_iterations = NULL,
+  rescore_on_flag = NULL
+) {
+  # Read validation settings from config, with safe defaults
+  cfg <- tryCatch(config::get(), error = function(e) list())
+
+  if (is.null(checkpoints)) {
+    checkpoints <- cfg$validation_checkpoints %||% "pre_ranking"
+  }
+  if (is.null(max_iterations)) {
+    max_iterations <- cfg$validation_max_iterations %||% 1
+  }
+  if (is.null(rescore_on_flag)) {
+    rescore_on_flag <- cfg$validation_rescore_on_flag %||% FALSE
+  }
+
+  # rescore requires max_iterations > 1 to be useful
+  if (rescore_on_flag && max_iterations < 2) {
+    message("Note: rescore_on_flag=TRUE but max_iterations=1. Setting max_iterations=2.")
+    max_iterations <- 2
+  }
+
+  n_checks <- length(checkpoints)
+  message(glue::glue(
+    "Validation config: {n_checks} checkpoint(s) [{paste(checkpoints, collapse = ', ')}], ",
+    "max {max_iterations} iteration(s), rescore={rescore_on_flag}"
+  ))
+  # Filter to only successfully scored companies
+  scorable <- all_company_scores %>%
+    dplyr::filter(scoring_status %in% c("success", "partial"))
+
+  n_companies <- nrow(scorable)
+  n_skipped <- nrow(all_company_scores) - n_companies
+
+  if (n_skipped > 0) {
+    message(glue::glue("Skipping {n_skipped} companies with failed scoring."))
+  }
+
+  message(glue::glue("Starting cross-validation for {n_companies} companies..."))
+
+  # Run validation for each company
+  validated <- purrr::map_dfr(
+    seq_len(n_companies),
+    function(i) {
+      company_name <- scorable$company_name[i]
+      message(glue::glue("Validating company {i}/{n_companies}: {company_name}"))
+
+      company_scores <- scorable[i, ]
+
+      # Run validation with configured checkpoints
+      validation_result <- tryCatch(
+        run_full_validation(
+          company_scores = company_scores,
+          lead_agent = lead_agent,
+          max_iterations = max_iterations,
+          checkpoints = checkpoints,
+          rescore_on_flag = rescore_on_flag,
+          all_agents = all_agents
+        ),
+        error = function(e) {
+          warning(glue::glue(
+            "Validation failed for {company_name}: {e$message}"
+          ))
+          list(
+            validated_scores = company_scores,
+            validation_log = list(),
+            fully_validated = FALSE
+          )
+        }
+      )
+
+      # Determine which checkpoints were flagged
+      flagged <- character(0)
+      if (length(validation_result$validation_log) > 0) {
+        # Get unique checkpoint names (strip _iter suffix)
+        log_entries <- validation_result$validation_log
+        for (entry_name in names(log_entries)) {
+          entry <- log_entries[[entry_name]]
+          if (!isTRUE(entry$passed)) {
+            # Extract checkpoint name without iteration suffix
+            checkpoint_base <- sub("_iter\\d+$", "", entry_name)
+            flagged <- unique(c(flagged, checkpoint_base))
+          }
+        }
+      }
+
+      # Attach validation metadata to company scores
+      company_scores %>%
+        dplyr::mutate(
+          validation_status = ifelse(
+            validation_result$fully_validated,
+            "fully_validated",
+            "flagged"
+          ),
+          validation_log = list(validation_result$validation_log),
+          flagged_checkpoints = list(flagged)
+        )
+    }
+  )
+
+  # Re-attach failed companies (with NA validation status)
+  if (n_skipped > 0) {
+    failed_companies <- all_company_scores %>%
+      dplyr::filter(!scoring_status %in% c("success", "partial")) %>%
+      dplyr::mutate(
+        validation_status = "skipped",
+        validation_log = list(list()),
+        flagged_checkpoints = list(character(0))
+      )
+    validated <- dplyr::bind_rows(validated, failed_companies)
+  }
+
+  # Summary
+  n_validated <- sum(validated$validation_status == "fully_validated")
+  n_flagged <- sum(validated$validation_status == "flagged")
+  n_skip <- sum(validated$validation_status == "skipped")
+
+  message(glue::glue("
+Cross-validation complete!
+- Fully Validated: {n_validated}/{nrow(validated)}
+- Flagged for Review: {n_flagged}/{nrow(validated)}
+- Skipped (failed scoring): {n_skip}/{nrow(validated)}
+  "))
+
+  if (n_flagged > 0) {
+    flagged_names <- validated %>%
+      dplyr::filter(validation_status == "flagged") %>%
+      dplyr::pull(company_name) %>%
+      paste(collapse = ", ")
+    warning(glue::glue(
+      "{n_flagged} companies have validation flags: {flagged_names}. ",
+      "Review flagged_checkpoints column. Consider HITL review before ranking."
+    ))
+  }
+
+  return(validated)
+}

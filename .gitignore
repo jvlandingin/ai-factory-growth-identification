@@ -6,3 +6,5 @@
 .Renviron
 .secrets/
 archive/
+
+_targets/

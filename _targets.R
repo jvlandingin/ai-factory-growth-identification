@@ -33,7 +33,6 @@ tar_source("R/data/financial_metrics.R")
 tar_source("R/agents/")
 tar_source("R/scoring/")
 tar_source("R/pipeline_helpers.R")
-tar_source("R/pipeline_helpers_v2.R") # LeadAgent orchestration pattern
 
 # Phase 4: AI Factory Growth Equity Pipeline
 # 7-Stage pipeline for company identification, scoring, and ranking
@@ -213,47 +212,34 @@ list(
   ),
 
   # ===========================================================================
-  # STAGE 4 V2: SCORING (LEADAGENT ORCHESTRATION - EXPERIMENTAL)
+  # STAGE 5: CROSS-VALIDATION
   # ===========================================================================
-  # Purpose: Test LeadAgent orchestration pattern on subset before full rollout
+  # Purpose: Validate logical consistency across scoring dimensions via LeadAgent
   #
-  # Uncomment to activate V2 testing. Recommended workflow:
-  # 1. Test on 1-3 companies first (test_company_scores_v2)
-  # 2. Compare V1 vs V2 results manually
-  # 3. If V2 works well, activate full universe (all_company_scores_v2)
-  # 4. Eventually replace V1 target with V2
+  # This stage:
+  # 1. validated_scores: Runs 4 validation checkpoints for each company
+  #    - post_moat: Do moat advantages support growth assumptions?
+  #    - post_margin: Does margin align with pricing power claims?
+  #    - post_growth: Are growth risks captured in risk adjustments?
+  #    - pre_ranking: Any logical inconsistencies across all 4 dimensions?
   #
-  # Benefits of V2:
-  # - Context propagation: Later agents see earlier agent outputs
-  # - Automatic planning: LeadAgent determines execution sequence
-  # - Full audit trail: agents_interaction logs complete reasoning
-  # - Adaptive orchestration: Execution can vary by company
+  # WHY LLM?
+  # - LeadAgent evaluates cross-dimensional consistency using reasoning
+  # - Can identify subtle inconsistencies that rule-based validation would miss
+  # - Provides actionable feedback for score refinement
+  #
+  # Output: Validated scores with flags for HITL review
   # ===========================================================================
 
-  # Test V2 on first 3 companies (uncomment to activate)
   tar_target(
-    name = test_company_scores_v2,
-    command = {
-      test_subset <- company_universe_final
-      score_all_companies_v2(
-        company_universe_final = test_subset,
-        lead_agent = lead_agent,
-        market_mapping = market_mapping,
-        parallel = FALSE
-      )
-    }
+    name = validated_scores,
+    command = validate_all_company_scores(
+      all_company_scores = all_company_scores,
+      lead_agent = lead_agent,
+      all_agents = all_agents
+      # checkpoints, max_iterations, rescore_on_flag read from config.yml
+    )
   ),
-
-  # Full V2 scoring (uncomment after testing above)
-  # tar_target(
-  #   name = all_company_scores_v2,
-  #   command = score_all_companies_v2(
-  #     company_universe_final = company_universe_final,
-  #     lead_agent = lead_agent,
-  #     market_mapping = market_mapping,
-  #     parallel = FALSE
-  #   )
-  # ),
 
   # ===========================================================================
   # STAGE 6: RANKING
@@ -261,23 +247,15 @@ list(
   # Purpose: Calculate Total AI Factory Growth Score (TAFGS) and rank companies
   #
   # This stage:
-  # 1. all_tafgs_scores: Computes TAFGS for each company using formula:
-  #    TAFGS = (Moat Score × Margin Score) × Growth CAGR × (1 - Risk Discount)
-  #    - Moat Score (0-5): Lock-in, ecosystem, switching costs, scarcity
-  #    - Margin Score (0-5): Normalized from operating margin %
-  #    - Growth CAGR: Revenue growth rate (%)
-  #    - Risk Discount (0-50%): Business model, execution, competitive risks
-  # 2. ranked_companies: Sorts by TAFGS (descending) and adds rank
+  # 1. all_tafgs_scores: Extracts numeric scores from validated agent outputs
+  #    and computes TAFGS = (Moat × Margin) × Growth × (1 - Risk)
+  # 2. ranked_companies: Sorts by TAFGS (descending) and adds rank + tier
   # 3. tafgs_summary: Creates Top 20 summary table with key metrics
   # 4. anomaly_report: Flags outliers (e.g., very high growth but low moat)
   #
-  # NOTE: Currently using mock data; will be replaced with validated_scores_final
-  # from Stages 4-5 (Scoring and Cross-Validation) once implemented
-  #
   # WHY LLM? (Not in this stage)
   # - Ranking is purely quantitative (no LLM)
-  # - LLM was used upstream in Stages 4-5 to generate moat, margin, growth,
-  #   and risk scores that feed into TAFGS calculation
+  # - LLM was used upstream in Stages 4-5 to generate the component scores
   #
   # Output: Ranked list identifying Top 20 AI Factory growth opportunities
   # ===========================================================================
@@ -285,17 +263,67 @@ list(
   tar_target(
     name = all_tafgs_scores,
     command = {
-      # TODO Phase 4b: Replace with real validated_scores_final
-      # Mock data for Phase 4a testing
-      tibble::tibble(
-        company_name = "Mock Company",
-        ticker = "MOCK",
-        primary_segment = "Compute Hardware (GPUs/TPUs/ASICs)",
-        moat_score = 3.0,
-        margin_score = 3.0,
-        growth_cagr = 15.0,
-        risk_discount = 0.20
-      )
+      # Extract numeric scores from validated agent outputs (list columns)
+      # and build flat tibble for TAFGS calculation
+      validated_scores %>%
+        dplyr::filter(scoring_status %in% c("success", "partial")) %>%
+        dplyr::rowwise() %>%
+        dplyr::mutate(
+          # Extract individual score components from list columns
+          moat_val = {
+            ms <- moat_score
+            if (is.list(ms) && !is.null(ms$overall_score)) {
+              as.numeric(ms$overall_score)
+            } else {
+              NA_real_
+            }
+          },
+          margin_val = {
+            ms <- margin_score
+            if (is.list(ms) && !is.null(ms$margin_score)) {
+              as.numeric(ms$margin_score)
+            } else {
+              NA_real_
+            }
+          },
+          growth_val = {
+            gf <- growth_forecast
+            if (is.list(gf) && !is.null(gf$base_cagr)) {
+              as.numeric(gf$base_cagr)
+            } else {
+              NA_real_
+            }
+          },
+          risk_val = {
+            rd <- risk_discount
+            if (is.list(rd) && !is.null(rd$total_discount)) {
+              val <- as.numeric(rd$total_discount)
+              # Convert from percentage to decimal if needed
+              if (!is.na(val) && val > 1) val / 100 else val
+            } else {
+              NA_real_
+            }
+          }
+        ) %>%
+        dplyr::ungroup() %>%
+        # Build flat score tibble for ranking functions
+        dplyr::transmute(
+          company_name = company_name,
+          ticker = ticker,
+          primary_segment = primary_segment,
+          moat_score = moat_val,
+          margin_score = margin_val,
+          growth_cagr = growth_val,
+          risk_discount = risk_val,
+          validation_status = validation_status
+        ) %>%
+        # Drop companies with missing scores
+        dplyr::filter(
+          !is.na(moat_score),
+          !is.na(margin_score),
+          !is.na(growth_cagr),
+          !is.na(risk_discount)
+        )
     }
   ),
 

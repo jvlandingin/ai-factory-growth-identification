@@ -12,17 +12,54 @@ default:
   # LLM settings (for future agent integration tests)
   run_llm_tests: false
 
+  # Cross-validation settings
+  # checkpoints: which validation checkpoints to run
+  #   Options: post_moat, post_margin, post_growth, pre_ranking
+  # max_iterations: how many retry iterations per checkpoint (1 = no retry)
+  # rescore_on_flag: re-invoke flagged agents with feedback (costs extra LLM calls)
+  validation_checkpoints:
+    - pre_ranking
+  validation_max_iterations: 1
+  validation_rescore_on_flag: false
+
 # Development environment - enable API tests when actively developing
 development:
   run_api_tests: true
   run_llm_tests: false
+  validation_checkpoints:
+    - pre_ranking
+  validation_max_iterations: 1
+  validation_rescore_on_flag: false
 
 # CI/CD environment - skip expensive API calls
 ci:
   run_api_tests: false
   run_llm_tests: false
+  validation_checkpoints:
+    - pre_ranking
+  validation_max_iterations: 1
+  validation_rescore_on_flag: false
 
 # Full integration testing - enable everything (use sparingly)
 integration:
   run_api_tests: true
   run_llm_tests: true
+  # Full validation: all 4 checkpoints, retries with re-scoring
+  validation_checkpoints:
+    - post_moat
+    - post_margin
+    - post_growth
+    - pre_ranking
+  validation_max_iterations: 2
+  validation_rescore_on_flag: true
+
+production:
+  run_api_tests: false
+  run_llm_tests: false
+  validation_checkpoints:
+    - post_moat
+    - post_margin
+    - post_growth
+    - pre_ranking
+  validation_max_iterations: 2
+  validation_rescore_on_flag: true
