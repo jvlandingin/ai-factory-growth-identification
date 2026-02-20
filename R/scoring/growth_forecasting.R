@@ -26,7 +26,7 @@ if (!exists("extract_json_from_response")) {
 #' @param growth_data List from extract_revenue_growth() with fields:
 #'   historical_cagr, recent_growth, trend
 #' @param company_info List with fields:
-#'   company_name, primary_segment, ai_exposure_level
+#'   company_name, segment, ai_exposure_level
 #' @param segment_cagr Numeric AI Factory segment growth estimate (%)
 #' @return Character string formatted for agent consumption
 #' @export
@@ -38,7 +38,7 @@ if (!exists("extract_json_from_response")) {
 #' )
 #' company_info <- list(
 #'   company_name = "NVIDIA",
-#'   primary_segment = "Compute Hardware",
+#'   segment = "Compute Hardware",
 #'   ai_exposure_level = "High"
 #' )
 #' format_growth_data_for_agent(growth_data, company_info, segment_cagr = 35)
@@ -57,7 +57,7 @@ format_growth_data_for_agent <- function(growth_data, company_info, segment_cagr
 
   # Extract company fields
   company_name <- company_info$company_name %||% "Unknown"
-  segment <- company_info$primary_segment %||% "Unknown"
+  segment <- company_info$segment %||% "Unknown"
   exposure <- company_info$ai_exposure_level %||% "Unknown"
 
   # Handle missing data

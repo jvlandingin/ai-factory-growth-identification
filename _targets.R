@@ -12,6 +12,7 @@ tar_option_set(
     "tidyr",
     "stringr",
     "readr",
+    "magrittr",
     # Financial data
     "tidyquant",
     "httr2",
@@ -28,6 +29,7 @@ tar_option_set(
 # Run the R scripts in the R/ folder with your custom functions:
 tar_source("R/data/data_sources.R")
 tar_source("R/data/fmp_client.R")
+tar_source("R/data/alpha_vantage.R")
 tar_source("R/data/company_universe.R")
 tar_source("R/data/financial_metrics.R")
 tar_source("R/agents/")
@@ -95,16 +97,27 @@ list(
   tar_target(
     name = company_universe_enriched,
     command = enrich_universe_with_financials(
-      universe = company_universe_raw,
+      universe = company_universe_raw |>
+        dplyr::filter(ticker %in% c("AVGO", "NVDA")),
       years = 3,
       parallel = FALSE
     )
+    # cue = tar_cue(mode = "never")
+  ),
+
+  tar_target(
+    name = company_universe_backfilled,
+    command = backfill_with_alpha_vantage(
+      enriched_universe = company_universe_enriched,
+      years = 3
+    )
+    # cue = tar_cue(mode = "never")
   ),
 
   tar_target(
     name = company_universe_final,
     command = filter_universe_by_quality(
-      enriched_universe = company_universe_enriched,
+      enriched_universe = company_universe_backfilled,
       require_complete_data = TRUE,
       min_market_cap_billions = 0.5
     )
@@ -190,7 +203,7 @@ list(
         dplyr::transmute(
           company_name = company_name,
           ticker = ticker,
-          primary_segment = primary_segment,
+          segment = segment,
           moat_score = moat_val,
           margin_score = margin_val,
           growth_cagr = growth_val,

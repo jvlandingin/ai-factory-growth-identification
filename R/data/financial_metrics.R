@@ -18,14 +18,23 @@ fetch_company_financials <- function(ticker, years = 3) {
       # Get financial statements from FMP API
       fmp_data <- fmp_fetch_company_data(ticker, years = years)
 
-      # Get stock price data from tidyquant (still works!)
+      # Get stock price data from tidyquant
       stock_data <- tidyquant::tq_get(
         ticker,
         get = "stock.prices",
         from = Sys.Date() - lubridate::years(years)
       )
 
-      list(
+      # Track data availability
+      data_errors <- character()
+      if (is.null(fmp_data$income_statement) || nrow(fmp_data$income_statement) == 0) {
+        data_errors <- c(data_errors, "No income statement data")
+      }
+      if (is.null(fmp_data$balance_sheet) || nrow(fmp_data$balance_sheet) == 0) {
+        data_errors <- c(data_errors, "No balance sheet data")
+      }
+
+      result <- list(
         ticker = ticker,
         income_statement = fmp_data$income_statement,
         balance_sheet = fmp_data$balance_sheet,
@@ -33,6 +42,16 @@ fetch_company_financials <- function(ticker, years = 3) {
         stock_data = stock_data,
         fetch_date = Sys.Date()
       )
+
+      # Preserve FMP API error if present
+      if (!is.null(fmp_data$error)) {
+        result$api_errors <- fmp_data$error
+      }
+      if (length(data_errors) > 0) {
+        result$data_errors <- data_errors
+      }
+
+      result
     },
     error = function(e) {
       warning(glue::glue(
@@ -40,7 +59,7 @@ fetch_company_financials <- function(ticker, years = 3) {
       ))
       list(
         ticker = ticker,
-        error = e$message,
+        api_errors = e$message,
         fetch_date = Sys.Date()
       )
     }
@@ -53,12 +72,11 @@ fetch_company_financials <- function(ticker, years = 3) {
 #' @return List with current margin, YoY change, and trend
 #' @export
 extract_operating_margin <- function(financials) {
-  if (!is.null(financials$error)) {
+  if (!is.null(financials$api_errors) && is.null(financials$income_statement)) {
     return(list(
       current_margin = NA,
       yoy_change_bps = NA,
-      trend = "Unknown",
-      error = financials$error
+      trend = "Unknown"
     ))
   }
 
@@ -144,11 +162,10 @@ extract_operating_margin <- function(financials) {
 #' @return List with historical CAGR and trend
 #' @export
 extract_revenue_growth <- function(financials) {
-  if (!is.null(financials$error)) {
+  if (!is.null(financials$api_errors) && is.null(financials$income_statement)) {
     return(list(
       historical_cagr = NA,
-      trend = "Unknown",
-      error = financials$error
+      trend = "Unknown"
     ))
   }
 
@@ -234,7 +251,7 @@ extract_revenue_growth <- function(financials) {
 #' @return Market cap in billions USD
 #' @export
 get_market_cap <- function(financials) {
-  if (!is.null(financials$error)) {
+  if (!is.null(financials$api_errors) && is.null(financials$income_statement)) {
     return(NA)
   }
 
@@ -357,7 +374,7 @@ fetch_multiple_financials <- function(
   names(results) <- tickers
 
   # Report any failures
-  failed <- sum(purrr::map_lgl(results, ~ !is.null(.x$error)))
+  failed <- sum(purrr::map_lgl(results, ~ !is.null(.x$api_errors) && is.null(.x$income_statement)))
   if (failed > 0) {
     warning(glue::glue(
       "{failed} out of {length(tickers)} companies failed to fetch. ",

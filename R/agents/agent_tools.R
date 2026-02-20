@@ -57,7 +57,11 @@
 #' - CAGR estimates (2026-2029) are directional guidance, not precise forecasts
 #'
 #' @export
-run_market_mapping_agent <- function(research_agent, synthesis_agent, segments) {
+run_market_mapping_agent <- function(
+  research_agent,
+  synthesis_agent,
+  segments
+) {
   market_context <- get_market_context()
 
   # =========================================================================
@@ -85,8 +89,9 @@ brief covering:
 2. **Key Growth Drivers** (2-3): For each driver, provide specific evidence
    (data points, quotes, trends) and the source where you found it.
 
-3. **Representative Companies** (5-10): Publicly traded companies with direct
-   exposure to this segment. Include ticker symbols and a brief rationale for
+3. **Representative Companies** (5-15): Publicly traded companies with direct
+   exposure to this segment. The more companies, the better. 
+   Include ticker symbols and a brief rationale for
    why each company belongs in this segment.
 
 4. **3-Year CAGR Estimate (2026-2029)**: Provide a percentage estimate anchored
@@ -96,7 +101,9 @@ brief covering:
 Write in detailed prose. Be thorough and cite your sources. Do NOT output JSON.
       "
     )
-    cli::cli_alert_info("Researching segment {i}/{nrow(segments)}: {seg$segment_name}")
+    cli::cli_alert_info(
+      "Researching segment {i}/{nrow(segments)}: {seg$segment_name}"
+    )
     research_agent$invoke(prompt)
   })
 
@@ -254,7 +261,7 @@ Focus on publicly traded companies with Medium or High AI Factory exposure.
 Target 30-50 companies total.
 
 Provide output as structured JSON array with fields: company_name, ticker, exchange,
-market_cap_tier, primary_segment, ai_exposure_level, exposure_rationale.
+market_cap_tier, segment, ai_exposure_level, exposure_rationale.
   "
   )
 
@@ -304,7 +311,7 @@ run_moat_agent <- function(agent, company_name, company_info) {
 Analyze the competitive moat for:
 
 **Company:** {company_name}
-**Segment:** {company_info$primary_segment}
+**Segment:** {company_info$segment}
 **AI Factory Exposure:** {company_info$exposure_rationale}
 
 Score the 4 moat dimensions (0-5 each):
@@ -399,7 +406,7 @@ run_growth_agent <- function(
 Forecast 3-year revenue growth (2026-2029) for:
 
 **Company:** {company_name}
-**Segment:** {company_info$primary_segment}
+**Segment:** {company_info$segment}
 {exposure_line}
 
 **Historical Performance:**
@@ -441,7 +448,7 @@ run_risk_agent <- function(agent, company_name, company_info, financials) {
 Assess risk factors for:
 
 **Company:** {company_name}
-**Segment:** {company_info$primary_segment}
+**Segment:** {company_info$segment}
 **Market Cap Tier:** {company_info$market_cap_tier}
 
 Evaluate:

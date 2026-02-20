@@ -15,13 +15,13 @@ if (!exists("extract_json_from_response")) {
 #' Includes AI Factory segment, exposure level, and rationale.
 #'
 #' @param company_info List or tibble row with fields:
-#'   company_name, primary_segment, ai_exposure_level, exposure_rationale
+#'   company_name, segment, ai_exposure_level, exposure_rationale
 #' @return Character string formatted for agent consumption
 #' @export
 #' @examples
 #' company_info <- list(
 #'   company_name = "NVIDIA",
-#'   primary_segment = "Compute Hardware",
+#'   segment = "Compute Hardware",
 #'   ai_exposure_level = "High",
 #'   exposure_rationale = "Dominant GPU provider for AI training"
 #' )
@@ -29,7 +29,7 @@ if (!exists("extract_json_from_response")) {
 format_moat_context <- function(company_info) {
   # Extract fields with defaults
   company_name <- company_info$company_name %||% "Unknown"
-  segment <- company_info$primary_segment %||% "Unknown"
+  segment <- company_info$segment %||% "Unknown"
   exposure <- company_info$ai_exposure_level %||% "Unknown"
   rationale <- company_info$exposure_rationale %||% "Not provided"
 

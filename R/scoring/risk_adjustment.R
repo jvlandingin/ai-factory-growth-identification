@@ -210,21 +210,21 @@ calculate_risk_discount <- function(execution_pct, cyclicality_pct, concentratio
 #' Includes market cap tier and segment information.
 #'
 #' @param company_info List or tibble row with fields:
-#'   company_name, primary_segment, ai_exposure_level
+#'   company_name, segment, ai_exposure_level
 #' @param market_cap_tier Character market cap tier (Mega, Large, Mid, Small, Micro)
 #' @return Character string formatted for agent consumption
 #' @export
 #' @examples
 #' company_info <- list(
 #'   company_name = "AMD",
-#'   primary_segment = "Compute Hardware",
+#'   segment = "Compute Hardware",
 #'   ai_exposure_level = "High"
 #' )
 #' format_risk_context(company_info, "Large")
 format_risk_context <- function(company_info, market_cap_tier = "Unknown") {
   # Extract fields with defaults
   company_name <- company_info$company_name %||% "Unknown"
-  segment <- company_info$primary_segment %||% "Unknown"
+  segment <- company_info$segment %||% "Unknown"
   exposure <- company_info$ai_exposure_level %||% "Unknown"
 
   # Build formatted string

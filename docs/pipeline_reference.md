@@ -11,16 +11,17 @@ Detailed documentation for the 7-stage `targets` pipeline. For code, see [`_targ
 | 3 | `lead_agent` | 1 - Setup | -- | Create LeadAgent orchestrator for cross-validation and agent coordination |
 | 4 | `ai_factory_segments` | 2 - Market Mapping | No | Define 6 core AI Factory value chain segments (NVIDIA taxonomy) with TAM allocations |
 | 5 | `market_mapping` | 2 - Market Mapping | Yes (7 calls) | Per-segment web research (6 calls) then structured synthesis (1 call) into market analysis |
-| 6 | `company_universe_raw` | 3 - Company Universe | Yes | LLM identifies public companies per segment from market mapping results |
+| 6 | `company_universe_raw` | 3 - Company Universe | No | Extract representative companies from market mapping output |
 | 7 | `company_universe_enriched` | 3 - Company Universe | No | Fetch 3 years of financial data from FMP API |
-| 8 | `company_universe_final` | 3 - Company Universe | No | Filter to companies with complete data and min \$500M market cap |
-| 9 | `all_company_scores` | 4 - Scoring | Yes (4/company) | Run Moat, Margin, Growth, Risk agents sequentially for each company |
-| 10 | `validated_scores` | 5 - Cross-Validation | Yes (1-4/company) | LeadAgent validates logical consistency across scoring dimensions |
-| 11 | `all_tafgs_scores` | 6 - Ranking | No | Extract numeric scores and compute TAFGS |
-| 12 | `ranked_companies` | 6 - Ranking | No | Sort by TAFGS descending, assign rank and tier |
-| 13 | `tafgs_summary` | 6 - Ranking | No | Top 20 summary table with key metrics |
-| 14 | `anomaly_report` | 6 - Ranking | No | Flag outliers (e.g., high growth but low moat) |
-| 15 | `final_report` | 7 - Reporting | No | Package all outputs into single deliverable |
+| 8 | `company_universe_backfilled` | 3 - Company Universe | No | Backfill incomplete FMP tickers with Alpha Vantage data |
+| 9 | `company_universe_final` | 3 - Company Universe | No | Filter to companies with complete data and min \$500M market cap |
+| 10 | `all_company_scores` | 4 - Scoring | Yes (4/company) | Run Moat, Margin, Growth, Risk agents sequentially for each company |
+| 11 | `validated_scores` | 5 - Cross-Validation | Yes (1-4/company) | LeadAgent validates logical consistency across scoring dimensions |
+| 12 | `all_tafgs_scores` | 6 - Ranking | No | Extract numeric scores and compute TAFGS |
+| 13 | `ranked_companies` | 6 - Ranking | No | Sort by TAFGS descending, assign rank and tier |
+| 14 | `tafgs_summary` | 6 - Ranking | No | Top 20 summary table with key metrics |
+| 15 | `anomaly_report` | 6 - Ranking | No | Flag outliers (e.g., high growth but low moat) |
+| 16 | `final_report` | 7 - Reporting | No | Package all outputs into single deliverable |
 
 ------------------------------------------------------------------------
 
@@ -114,25 +115,31 @@ Market mapping uses a two-pass architecture (Research + Synthesis) to work aroun
 
 ## Stage 3: Company Universe
 
-**Purpose:** Identify public companies and enrich with financial fundamentals.
+**Purpose:** Extract public companies from market mapping and enrich with financial fundamentals.
 
-**Targets:** `company_universe_raw`, `company_universe_enriched`, `company_universe_final`
+**Targets:** `company_universe_raw`, `company_universe_enriched`, `company_universe_backfilled`, `company_universe_final`
 
-### Why LLM? (company_universe_raw only)
+### No LLM
 
--   Company Ingestion Agent uses LLM to interpret market mapping results and identify which public companies are genuinely positioned in AI Factory segments
--   LLM can distinguish between companies with tangential AI exposure vs. those with core AI Factory revenue streams
--   Handles edge cases (e.g., conglomerates with mixed businesses, recent pivots) that would be difficult to capture with keyword/SIC code matching
+This stage is entirely data-driven. Companies are extracted directly from the market mapping `representative_companies` column (populated by the Market Synthesis Agent in Stage 2), avoiding a redundant LLM call to re-identify the same companies. Financial enrichment uses FMP API with Alpha Vantage as fallback.
 
-Financial enrichment (`company_universe_enriched`) is purely data-driven (no LLM) via FMP API.
+### Data Sources
+
+| Source | Purpose | Rate Limit |
+|--------|---------|------------|
+| FMP (Financial Modeling Prep) | Primary: income statement, balance sheet, profile | 250 calls/day (free) |
+| Alpha Vantage | Fallback for tickers with incomplete FMP data | 25 calls/day (free) |
+| tidyquant (Yahoo Finance) | Stock price data for market cap calculation | No strict limit |
 
 ### Targets Detail
 
-**`company_universe_raw`** -- Company Ingestion Agent identifies 30-50 public companies across all segments. Returns tibble with: `company_name`, `ticker`, `exchange`, `market_cap_tier`, `primary_segment`, `ai_exposure_level`, `exposure_rationale`.
+**`company_universe_raw`** -- Extracts representative companies directly from `market_mapping$result` via `extract_companies_from_market_mapping()`. Unnests the `representative_companies` list column. Returns tibble with: `company_id`, `company_name`, `ticker`, `segment`, `exposure_rationale`, `status`.
 
-**`company_universe_enriched`** -- Fetches 3 years of financial data from FMP API for each company: income statement, balance sheet, cash flow, key metrics. No LLM involved.
+**`company_universe_enriched`** -- Fetches 3 years of financial data from FMP API for each unique ticker: income statement, balance sheet, company profile. Stock prices fetched via tidyquant. Creates financial summaries (operating margin, revenue CAGR, market cap) and flags `data_quality` as "Complete" or "Incomplete". Stores full financial data in nested `financial_data` list column. Error details stored in `$api_errors` (API-level messages) and `$data_errors` (missing data).
 
-**`company_universe_final`** -- Filters to companies with complete financial data and minimum \$500M market cap. Ensures investability and data quality. Typically produces 50-150 companies.
+**`company_universe_backfilled`** -- For tickers where FMP returned incomplete data, fetches income statement and balance sheet from Alpha Vantage API, normalizes field names to match FMP schema (e.g., AV `totalRevenue` → FMP `revenue`), and merges into the existing `financial_data` object (preserving stock_data and profile from FMP). Recalculates financial summaries. Adds `data_source` column ("FMP" or "Alpha Vantage").
+
+**`company_universe_final`** -- Filters to companies with `data_quality == "Complete"` and minimum \$500M market cap. Ensures investability and data quality for the scoring pipeline.
 
 ------------------------------------------------------------------------
 

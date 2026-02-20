@@ -192,7 +192,7 @@ Output ONLY the JSON array. No commentary before or after.",
 #' Structured list with per-company fields:
 #' - company_name, ticker, exchange
 #' - market_cap_tier (Mega/Large/Mid/Small)
-#' - primary_segment (which of 5 AI Factory segments)
+#' - segment (which of 5 AI Factory segments)
 #' - ai_exposure_level (High/Medium)
 #' - exposure_rationale (1-2 sentences)
 #'
@@ -234,7 +234,7 @@ Output a structured list with:
 - ticker
 - exchange
 - market_cap_tier
-- primary_segment
+- segment
 - ai_exposure_level (High/Medium)
 - exposure_rationale (1-2 sentences explaining AI Factory revenue linkage)
 

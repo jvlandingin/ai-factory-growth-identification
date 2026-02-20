@@ -13,7 +13,7 @@
 #'   - company_id: Unique integer identifier
 #'   - company_name: Company name
 #'   - ticker: Stock ticker symbol (uppercase)
-#'   - primary_segment: AI Factory segment
+#'   - segment: AI Factory segment (may have duplicates if company spans segments)
 #'   - exposure_rationale: Why company belongs in segment
 #'   - status: Processing status (active)
 #'
@@ -27,7 +27,7 @@ extract_companies_from_market_mapping <- function(market_mapping_result) {
       company_id = dplyr::row_number(),
       company_name = company,
       ticker = toupper(ticker),
-      primary_segment = segment_name,
+      segment = segment_name,
       exposure_rationale = rationale,
       status = "active",
       added_date = Sys.Date()
@@ -58,7 +58,7 @@ extract_companies_from_market_mapping <- function(market_mapping_result) {
 #'   - ticker: Stock ticker symbol (uppercase)
 #'   - exchange: Stock exchange (NYSE, NASDAQ, etc.)
 #'   - market_cap_tier: Size classification (Mega/Large/Mid/Small)
-#'   - primary_segment: AI Factory segment (Infrastructure/Compute/Networking/Power/Software)
+#'   - segment: AI Factory segment (Infrastructure/Compute/Networking/Power/Software)
 #'   - ai_exposure_level: Exposure level (High/Medium)
 #'   - exposure_rationale: Brief explanation of AI Factory revenue linkage
 #'   - status: Processing status (active/pending/excluded)
@@ -90,7 +90,7 @@ build_company_universe <- function(agent_output) {
   required_cols <- c(
     "company_name",
     "ticker",
-    "primary_segment",
+    "segment",
     "ai_exposure_level"
   )
   missing_cols <- setdiff(required_cols, names(agent_output))
@@ -114,7 +114,7 @@ build_company_universe <- function(agent_output) {
       ticker,
       exchange,
       market_cap_tier,
-      primary_segment,
+      segment,
       ai_exposure_level,
       exposure_rationale,
       status,
@@ -180,14 +180,16 @@ enrich_universe_with_financials <- function(
   years = 3,
   parallel = TRUE
 ) {
+  # Deduplicate tickers to avoid redundant API calls
+  unique_tickers <- unique(universe$ticker)
+
   message(glue::glue(
-    "Fetching financial data for {nrow(universe)} companies..."
+    "Fetching financial data for {length(unique_tickers)} unique tickers ({nrow(universe)} total rows)..."
   ))
 
-  # Fetch financials for all tickers
-  tickers <- universe$ticker
+  # Fetch financials for unique tickers only
   financials_list <- fetch_multiple_financials(
-    tickers,
+    unique_tickers,
     years = years,
     parallel = parallel
   )
@@ -223,6 +225,119 @@ enrich_universe_with_financials <- function(
   ))
 
   enriched
+}
+
+#' Backfill Incomplete Tickers with Alpha Vantage Data
+#'
+#' For tickers where FMP returned incomplete data, fetches from Alpha Vantage,
+#' normalizes to FMP schema, and updates the enriched universe.
+#'
+#' @param enriched_universe Tibble from enrich_universe_with_financials()
+#' @param years Number of years of historical data (default 3)
+#' @return Same schema as input plus `data_source` column ("FMP" or "Alpha Vantage")
+#' @export
+backfill_with_alpha_vantage <- function(enriched_universe, years = 3) {
+  # Add data_source column — existing rows are all FMP
+  enriched_universe$data_source <- "FMP"
+
+  # Identify incomplete tickers
+  incomplete <- enriched_universe |>
+    dplyr::filter(data_quality == "Incomplete") |>
+    dplyr::distinct(ticker) |>
+    dplyr::pull(ticker)
+
+  if (length(incomplete) == 0) {
+    cli::cli_alert_info("No incomplete tickers to backfill")
+    return(enriched_universe)
+  }
+
+  cli::cli_h2(
+    "Backfilling {length(incomplete)} incomplete tickers from Alpha Vantage"
+  )
+
+  # Fetch AV data for each incomplete ticker
+  av_financials <- list()
+  for (tkr in incomplete) {
+    av_financials[[tkr]] <- av_fetch_company_financials(tkr, years = years)
+    Sys.sleep(1.5) # AV rate limit between tickers
+  }
+
+  # Merge existing stock_data into AV results for market cap calculation
+  for (tkr in names(av_financials)) {
+    if (!is.null(av_financials[[tkr]]$income_statement)) {
+      row_idx <- which(enriched_universe$ticker == tkr)
+      existing <- enriched_universe$financial_data[row_idx][[1]]
+      av_financials[[tkr]]$stock_data <- existing$stock_data
+      av_financials[[tkr]]$profile <- existing$profile
+    }
+  }
+
+  # Create summaries for successfully fetched tickers
+  av_summaries <- purrr::map_dfr(
+    names(av_financials),
+    function(tkr) {
+      create_financial_summary(av_financials[[tkr]])
+    }
+  )
+
+  # Identify which tickers AV actually improved
+  av_complete <- av_summaries |>
+    dplyr::filter(data_quality == "Complete") |>
+    dplyr::pull(ticker)
+
+  cli::cli_alert_info(
+    "{length(av_complete)} of {length(incomplete)} tickers improved by Alpha Vantage"
+  )
+
+  if (length(av_complete) == 0) {
+    return(enriched_universe)
+  }
+
+  # Update rows for successfully backfilled tickers
+  summary_cols <- c(
+    "market_cap_billions",
+    "operating_margin_pct",
+    "margin_yoy_change_bps",
+    "margin_trend",
+    "revenue_cagr_3y",
+    "revenue_trend",
+    "data_quality"
+  )
+
+  for (tkr in av_complete) {
+    row_idx <- which(enriched_universe$ticker == tkr)
+    av_row <- av_summaries |> dplyr::filter(ticker == tkr)
+
+    for (col in summary_cols) {
+      if (col %in% names(av_row)) {
+        enriched_universe[[col]][row_idx] <- av_row[[col]]
+      }
+    }
+
+    # Update market cap tier from new data
+    enriched_universe$market_cap_tier[row_idx] <- classify_market_cap_tier(
+      av_row$market_cap_billions
+    )
+
+    # Merge AV statements into existing financial_data (preserves stock_data, profile)
+    existing <- enriched_universe$financial_data[row_idx][[1]]
+    existing$income_statement <- av_financials[[tkr]]$income_statement
+    existing$balance_sheet <- av_financials[[tkr]]$balance_sheet
+    existing$fetch_date <- av_financials[[tkr]]$fetch_date
+    existing$api_errors <- NULL
+    existing$data_errors <- NULL
+    enriched_universe$financial_data[row_idx] <- list(existing)
+
+    # Mark data source
+    enriched_universe$data_source[row_idx] <- "Alpha Vantage"
+  }
+
+  cli::cli_alert_success("Backfill complete")
+  cli::cli_alert_info(
+    "Complete: {sum(enriched_universe$data_quality == 'Complete')} | Incomplete: {sum(enriched_universe$data_quality == 'Incomplete')}"
+  )
+
+  enriched_universe
 }
 
 #' Filter Universe by Quality Criteria
@@ -352,7 +467,7 @@ get_company_by_ticker <- function(universe, ticker_symbol) {
 #' @export
 get_companies_by_segment <- function(universe, segment) {
   universe %>%
-    dplyr::filter(primary_segment == segment)
+    dplyr::filter(segment == segment)
 }
 
 #' Create Universe Summary
@@ -389,7 +504,7 @@ create_universe_summary <- function(universe) {
   summary <- list(
     total_companies = nrow(universe),
     by_segment = universe %>%
-      dplyr::count(primary_segment, name = "count") %>%
+      dplyr::count(segment, name = "count") %>%
       dplyr::arrange(dplyr::desc(count))
   )
 

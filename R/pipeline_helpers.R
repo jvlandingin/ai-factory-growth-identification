@@ -149,7 +149,7 @@ create_all_agents <- function(llm) {
 #' @param market_mapping Market mapping output for segment CAGR lookup
 #'
 #' @return Tibble with one row containing:
-#'   - company_name, ticker, primary_segment (from input)
+#'   - company_name, ticker, segment (from input)
 #'   - moat_score: List column with moat scoring results
 #'   - margin_score: List column with margin scoring results
 #'   - growth_forecast: List column with growth forecast results
@@ -190,7 +190,7 @@ create_all_agents <- function(llm) {
 score_single_company <- function(company_row, all_agents, market_mapping) {
   company_name <- company_row$company_name
   ticker <- company_row$ticker
-  primary_segment <- company_row$primary_segment
+  segment <- company_row$segment
 
   message(glue::glue("Scoring {company_name} ({ticker})..."))
 
@@ -200,7 +200,7 @@ score_single_company <- function(company_row, all_agents, market_mapping) {
 
   # Extract segment CAGR from market mapping
   # Normalize segment names (handle variations like "Compute" vs "Compute Hardware")
-  normalized_segment <- normalize_segment_name(primary_segment)
+  normalized_segment <- normalize_segment_name(segment)
 
   segment_cagr <- market_mapping %>%
     dplyr::mutate(normalized_name = normalize_segment_name(segment_name)) %>%
@@ -210,7 +210,7 @@ score_single_company <- function(company_row, all_agents, market_mapping) {
 
   if (is.na(segment_cagr) || length(segment_cagr) == 0) {
     segment_cagr <- 20  # Default fallback
-    warning(glue::glue("No segment CAGR found for '{primary_segment}' (normalized: '{normalized_segment}'). Using default 20%. Available segments: {paste(unique(market_mapping$segment_name), collapse = ', ')}"))
+    warning(glue::glue("No segment CAGR found for '{segment}' (normalized: '{normalized_segment}'). Using default 20%. Available segments: {paste(unique(market_mapping$segment_name), collapse = ', ')}"))
   }
 
   # 1. Run Moat Agent
@@ -371,7 +371,7 @@ Provide your analysis as JSON with fields:
   tibble::tibble(
     company_name = company_name,
     ticker = ticker,
-    primary_segment = primary_segment,
+    segment = segment,
     moat_score = list(moat_result),
     margin_score = list(margin_result),
     growth_forecast = list(growth_result),
@@ -394,7 +394,7 @@ Provide your analysis as JSON with fields:
 #' @param parallel Logical - run in parallel? (Default FALSE due to API rate limits)
 #'
 #' @return Tibble with one row per company containing all scoring dimensions:
-#'   - company_name, ticker, primary_segment
+#'   - company_name, ticker, segment
 #'   - moat_score (list column)
 #'   - margin_score (list column)
 #'   - growth_forecast (list column)
