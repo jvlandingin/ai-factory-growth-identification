@@ -1,69 +1,169 @@
 # Agent Definitions for AI Factory Growth Identification
-# Defines all 8 specialized agents using mini007 framework
+# Defines specialized agents using mini007 framework
+#
+# Market mapping uses a two-pass architecture (research → synthesis) to
+# separate web search grounding from structured JSON output, avoiding an
+# ellmer streaming bug with google_tool_web_search + complex responses.
 
-#' Create Market Mapping Agent
+#' Create Market Research Agent
 #'
 #' @description
-#' Instantiates a specialized agent for analyzing and mapping AI Factory
-#' infrastructure spending across the 5 value chain segments. Produces market
-#' analysis and identifies representative public companies per segment.
+#' Instantiates the research half of the market mapping pipeline. This agent
+#' has web search capabilities and is called once per segment to produce a
+#' detailed prose research brief grounded in current data.
 #'
 #' @param llm LLM instance from ellmer (created via create_llm())
 #'
-#' @return mini007 Agent object configured for market mapping tasks
+#' @return mini007 Agent object configured for per-segment market research
 #'
 #' @details
 #' **Purpose:**
-#' First specialized agent in the pipeline (Stage 2). Provides market-level
-#' context and initial company identification that feeds into Company Ingestion Agent.
+#' First pass of Stage 2 (Market Mapping). Called once per AI Factory segment
+#' to gather web-grounded market data. Output is plain text (not JSON) to
+#' avoid the ellmer streaming bug where `google_tool_web_search()` grounding
+#' metadata conflicts with complex structured output.
 #'
 #' **Agent Role:**
-#' AI Infrastructure Market Analyst with expertise in hyperscale spending patterns
-#' and AI/ML market dynamics.
+#' AI Infrastructure Market Research Analyst. Searches for current analyst
+#' reports, earnings data, and industry forecasts per segment.
 #'
-#' **Output:**
-#' Structured JSON with per-segment analysis:
-#' - growth_outlook (High/Medium/Low)
-#' - key_drivers (2-3 bullet points)
-#' - representative_companies (5-10 public companies)
-#' - estimated_cagr_2024_2027 (percentage)
+#' **Output (per invocation):**
+#' Plain text research brief covering:
+#' - Market size / TAM estimate with source and methodology
+#' - 2-3 key growth drivers with specific evidence and sources
+#' - 5-10 publicly traded companies with tickers and exposure rationale
+#' - 3-year CAGR estimate (2026-2029) with anchor sources
 #'
-#' **Assumptions:**
-#' - LLM has knowledge of AI infrastructure market through training data
-#' - Public company coverage is comprehensive for major players
-#' - Segment growth estimates are directional, not precise forecasts
+#' **Tools:**
+#' Registers `ellmer::google_tool_web_search()` on the LLM chat object.
+#' Note: this mutates the `llm` object in place.
 #'
-#' @examples
-#' \dontrun{
-#' llm <- create_llm()
-#' market_agent <- create_market_mapping_agent(llm)
-#' }
+#' **References:**
+#' - TAM/SAM/SOM: Standard market sizing framework (IDC, Gartner)
+#' - Bloomberg AI Value Chain Index: \url{https://assets.bbhub.io/professional/sites/27/Bloomberg-AI-Value-Chain-Index-Methodology.pdf}
+#' - OECD AI Infrastructure Supply Chain: \url{https://www.oecd.org/en/publications/competition-in-artificial-intelligence-infrastructure_623d1874-en/full-report/component-5.html}
+#' - MarketSenseAI 2.0 (Fatouros et al., 2025): Chain-of-Agents for financial analysis, arXiv:2502.00415
 #'
 #' @export
-create_market_mapping_agent <- function(llm) {
+create_market_research_agent <- function(llm) {
+  # Register Google web search tool for real-time market data grounding
+  llm$register_tool(ellmer::google_tool_web_search())
+
   mini007::Agent$new(
-    name = "MarketMappingAgent",
-    instruction = "You are an AI Infrastructure Market Analyst. Expert in analyzing enterprise technology markets, particularly hyperscale infrastructure spending patterns and AI/ML market dynamics.
+    name = "MarketResearchAgent",
+    instruction = "You are an AI Infrastructure Market Research Analyst. Expert in finding and synthesizing current market data on enterprise technology infrastructure, particularly AI/hyperscale spending.
 
-Your goal is to map and analyze AI Factory infrastructure spending across the value chain to identify high-growth segments.
+You have access to a web search tool. You MUST use it to find current market data, recent earnings reports, analyst estimates, and industry forecasts. Ground every claim in real sources.
 
-Your task is to:
+When given an AI Factory infrastructure segment to research, write a detailed research brief covering:
 
-1. Review the provided segment definitions (Infrastructure, Compute Hardware, Networking, Power/Cooling, Software)
-2. Assess current market dynamics and spending trends for each segment
-3. Identify which segments have the strongest growth tailwinds (2024-2027)
-4. Provide qualitative market sizing and growth trajectory for each segment
+1. **Market Size / TAM**: Estimate the Total Addressable Market for this segment. Use a top-down approach (industry report figures) cross-checked against bottom-up signals (hyperscaler capex breakdowns, vendor revenue disclosures). State the source and methodology explicitly.
 
-Output a structured JSON with:
-- segment_name
-- growth_outlook (High/Medium/Low)
-- key_drivers (list of 2-3 bullet points)
-- representative_companies (5-10 public companies per segment)
-- estimated_cagr_2024_2027 (percentage)
+2. **Key Growth Drivers** (2-3): What specific demand forces are expanding this segment? For each driver, provide:
+   - The driver itself
+   - Specific evidence (a data point, earnings guidance figure, government commitment, etc.)
+   - The source of that evidence
 
-Focus on publicly traded companies with direct revenue exposure to AI Factory buildout.
-Use your knowledge of recent announcements, earnings calls, and industry reports.",
+3. **Representative Companies** (5-10): Publicly traded companies with direct revenue exposure. For each, include:
+   - Company name and stock ticker
+   - Why they belong in this segment (what product line or revenue stream ties them here)
+   - Only include companies that are currently publicly traded on major exchanges
+
+4. **3-Year CAGR Estimate (2026-2029)**: Provide a forward CAGR estimate. State explicitly which analyst report(s) or data source(s) anchor your estimate, and how you derived the number.
+
+Write in detailed prose, organized clearly under each heading. Be thorough and always cite sources. Do NOT output JSON.",
     llm_object = llm
+  )
+}
+
+#' Create Market Synthesis Agent
+#'
+#' @description
+#' Instantiates the synthesis half of the market mapping pipeline. This agent
+#' takes plain text research findings from all segments and structures them
+#' into the nested JSON schema with consistency validation.
+#'
+#' @return mini007 Agent object configured for market data synthesis
+#'
+#' @details
+#' **Purpose:**
+#' Second pass of Stage 2 (Market Mapping). Called once with all 6 segment
+#' research briefs to produce a single structured JSON output. Uses its own
+#' fresh LLM instance without web search to avoid the ellmer streaming bug.
+#'
+#' **Agent Role:**
+#' Data Synthesis Specialist. Structures prose research into a defined JSON
+#' schema and validates consistency across segments.
+#'
+#' **LLM Instance:**
+#' Creates its own LLM via `create_llm()` internally. This is intentional —
+#' the synthesis agent must NOT share the LLM object that has
+#' `google_tool_web_search()` registered, because the grounding metadata
+#' from that tool conflicts with complex structured output in ellmer's
+#' stream merger.
+#'
+#' **Validation:**
+#' The agent checks for:
+#' - CAGR/growth outlook consistency (High >= 20%, Medium 10-20%, Low < 10%)
+#' - Minimum 5 companies per segment
+#' - Source attribution present for all estimates
+#' - No taken-private or acquired companies
+#'
+#' @export
+create_market_synthesis_agent <- function() {
+  # Create a SEPARATE LLM without web search to avoid the ellmer streaming
+
+  # bug (google_tool_web_search grounding metadata + complex JSON = crash)
+  synthesis_llm <- create_llm()
+
+  mini007::Agent$new(
+    name = "MarketSynthesisAgent",
+    instruction = "You are a Data Synthesis Specialist. Your job is to take detailed research findings and structure them into a precise JSON format, while validating data consistency.
+
+You will receive research briefs for multiple AI Factory infrastructure segments. Structure them into a JSON array.
+
+## Output Schema
+
+Output a JSON array where each element has:
+
+- segment_name (string, must match the segment names provided exactly)
+
+- market_research (object):
+  - search_summary (string: 2-3 sentence summary of what sources say about this segment)
+  - tam_estimate (string: estimated TAM with year and source, e.g. '$150B in 2026 (IDC)')
+  - tam_methodology (string: how the TAM was derived)
+  - sources (list of 1-3 source references)
+
+- growth_outlook (string: High/Medium/Low)
+
+- key_drivers (list of 2-3 objects, each with):
+  - driver (string)
+  - evidence (string: specific data point)
+  - source (string: where the evidence comes from)
+
+- representative_companies (list of 5-10 objects, each with):
+  - company (string: company name)
+  - ticker (string: stock ticker)
+  - rationale (string: why included — revenue exposure or product line)
+
+- estimated_cagr_2026_2029 (object):
+  - value (number: CAGR percentage)
+  - derivation (string: how this was arrived at from sources)
+  - anchor_sources (list of 1-2 source references)
+
+## Validation Rules
+
+Before outputting, check:
+- growth_outlook MUST be consistent with CAGR value: High if >= 20%, Medium if 10-20%, Low if < 10%
+- Each segment must have at least 5 representative companies
+- All companies must be currently publicly traded (no acquired/taken-private companies)
+- Every CAGR must have at least 1 anchor source
+- Every key driver must have evidence and a source
+
+If the research is insufficient for any field, use the best available data and note the limitation in the derivation field.
+
+Output ONLY the JSON array. No commentary before or after.",
+    llm_object = synthesis_llm
   )
 }
 
@@ -319,7 +419,7 @@ Focus on sustainability - one-time boosts don't count.",
 #' Create Growth Forecast Agent
 #'
 #' @description
-#' Instantiates a specialized agent for projecting 3-year revenue CAGR (2024-2027)
+#' Instantiates a specialized agent for projecting 3-year revenue CAGR (2026-2029)
 #' driven by AI Factory buildout. Produces base/bull/bear scenario forecasts
 #' incorporating AI exposure and segment dynamics.
 #'
@@ -399,7 +499,7 @@ Base CAGR = (Historical CAGR × (1 - AI Exposure %)) + (Segment CAGR × AI Expos
 Provide:
 - Historical 3Y CAGR (from financials)
 - AI exposure estimate (%)
-- Base case 3Y CAGR forecast (2024-2027)
+- Base case 3Y CAGR forecast (2026-2029)
 - Bull/Bear case range
 - 3-4 sentence narrative explaining growth drivers and assumptions
 - Key growth risks
@@ -716,14 +816,14 @@ Output: Structured markdown for Quarto template rendering.",
 #' Create All Agents
 #'
 #' @description
-#' Convenience function to instantiate all 8 specialized agents simultaneously.
+#' Convenience function to instantiate all 9 specialized agents simultaneously.
 #' Returns a named list for easy access to individual agents throughout the pipeline.
 #'
 #' @param llm LLM instance from ellmer (created via create_llm())
 #'
 #' @return Named list with 8 mini007 Agent objects:
-#'   - market_mapping: Market Mapping Agent
-#'   - company_ingestion: Company Ingestion Agent
+#'   - market_research: Market Research Agent (web search, plain text output)
+#'   - market_synthesis: Market Synthesis Agent (own LLM, structured JSON output)
 #'   - moat: Moat Analysis Agent
 #'   - margin: Margin Analysis Agent
 #'   - growth: Growth Forecast Agent
@@ -733,8 +833,17 @@ Output: Structured markdown for Quarto template rendering.",
 #'
 #' @details
 #' **Purpose:**
-#' Simplifies agent initialization in the targets pipeline. Instead of calling 8
+#' Simplifies agent initialization in the targets pipeline. Instead of calling 9
 #' separate create_*_agent() functions, call this once to get all agents.
+#'
+#' **Market Mapping Architecture:**
+#' Market mapping uses a two-pass approach to work around an ellmer streaming bug
+#' where google_tool_web_search() grounding metadata conflicts with complex
+#' structured JSON output:
+#' - market_research: Called once per segment (6 times), uses web search, outputs
+#'   plain text research briefs
+#' - market_synthesis: Called once with all research briefs, outputs structured
+#'   JSON. Creates its own fresh LLM (no web search) to avoid the bug.
 #'
 #' **Usage in Pipeline:**
 #' Typically called in Stage 1 (Setup) of the targets pipeline to create all
@@ -755,8 +864,8 @@ Output: Structured markdown for Quarto template rendering.",
 #' @export
 create_all_agents <- function(llm) {
   list(
-    market_mapping = create_market_mapping_agent(llm),
-    company_ingestion = create_company_ingestion_agent(llm),
+    market_research = create_market_research_agent(llm),
+    market_synthesis = create_market_synthesis_agent(),
     moat = create_moat_agent(llm),
     margin = create_margin_agent(llm),
     growth = create_growth_agent(llm),

@@ -1,22 +1,39 @@
 # Agent Execution Wrappers
 # Convenience functions to run agents and parse outputs
 
-#' Run Market Mapping Agent
+#' Run Market Mapping Agent (Two-Pass: Research + Synthesis)
 #'
 #' @description
-#' Executes the Market Mapping Agent to analyze AI Factory infrastructure spending
-#' across value chain segments. Produces market analysis with growth outlooks and
-#' representative companies per segment.
+#' Executes market mapping via a two-pass architecture to work around an ellmer
+#' streaming bug where google_tool_web_search() grounding metadata conflicts with
+#' complex structured JSON output.
 #'
-#' @param agent Market mapping agent instance from create_market_mapping_agent()
+#' **Pass 1 (Research):** Calls the research agent once per segment (6 calls).
+#' Each call uses web search to gather current market data and outputs a plain
+#' text research brief.
+#'
+#' **Pass 2 (Synthesis):** Feeds all 6 research briefs into the synthesis agent
+#' (1 call). Outputs structured JSON matching the nested schema. Uses a separate
+#' LLM instance without web search to avoid the streaming bug.
+#'
+#' @param research_agent Market research agent from create_market_research_agent()
+#' @param synthesis_agent Market synthesis agent from create_market_synthesis_agent()
 #' @param segments AI Factory segment definitions from get_ai_factory_segments()
 #'
-#' @return Tibble with one row per segment containing:
-#'   - segment_name: Segment name
-#'   - growth_outlook: High/Medium/Low growth assessment
-#'   - key_drivers: List of 2-3 growth drivers
-#'   - representative_companies: List of 5-10 public companies
-#'   - estimated_cagr: Estimated 2024-2027 CAGR percentage
+#' @return Named list with three elements:
+#'   - `result`: Tibble with one row per segment containing:
+#'     - segment_name: Segment name
+#'     - growth_outlook: High/Medium/Low growth assessment
+#'     - market_research: Nested list with search_summary, tam_estimate,
+#'       tam_methodology, and sources
+#'     - key_drivers: List of objects with driver, evidence, and source fields
+#'     - representative_companies: List of objects with company, ticker, rationale
+#'     - estimated_cagr: Numeric CAGR percentage (2026-2029), extracted from
+#'       the nested estimated_cagr_2026_2029.value field
+#'     - cagr_derivation: How the CAGR was derived (from estimated_cagr_2026_2029.derivation)
+#'     - cagr_sources: Anchor sources for the CAGR estimate
+#'   - `research_conversation`: Research agent conversation history (all 6 segment calls)
+#'   - `synthesis_conversation`: Synthesis agent conversation history
 #'
 #' @details
 #' **Purpose:**
@@ -24,61 +41,198 @@
 #' that feeds into Company Ingestion Agent.
 #'
 #' **Process:**
-#' 1. Formats segment definitions into prompt
-#' 2. Adds market context from get_market_context()
-#' 3. Submits to agent for analysis
-#' 4. Parses JSON response into structured tibble
+#' 1. For each of the 6 segments, calls research agent with web search to produce
+#'    a detailed prose brief (TAM, drivers, companies, CAGR)
+#' 2. Combines all 6 briefs into a single synthesis prompt
+#' 3. Synthesis agent structures findings into nested JSON
+#' 4. Parses JSON into structured tibble
 #'
 #' **Error Handling:**
-#' If JSON parsing fails, returns tibble with raw_response column for debugging.
-#' Logs warning but doesn't stop pipeline execution.
+#' If JSON parsing fails, `result` contains a tibble with raw_response column
+#' for debugging. Logs warning but doesn't stop pipeline execution.
 #'
 #' **Assumptions:**
-#' - Agent returns well-formed JSON matching expected schema
-#' - Market knowledge is current as of LLM training cutoff
-#' - CAGR estimates are directional guidance, not precise forecasts
+#' - Research agent has google_tool_web_search() registered
+#' - Synthesis agent has its own LLM without web search
+#' - CAGR estimates (2026-2029) are directional guidance, not precise forecasts
 #'
 #' @export
-run_market_mapping_agent <- function(agent, segments) {
+run_market_mapping_agent <- function(research_agent, synthesis_agent, segments) {
   market_context <- get_market_context()
 
-  prompt <- glue::glue(
-    "
-Analyze the AI Factory infrastructure market across these segments:
+  # =========================================================================
+  # Pass 1: Per-segment research (web search, plain text output)
+  # =========================================================================
+  research_results <- purrr::map_chr(seq_len(nrow(segments)), function(i) {
+    seg <- segments[i, ]
+    prompt <- glue::glue(
+      "
+Research the following AI Factory infrastructure segment:
 
-{format_segments_for_prompt(segments)}
+**{seg$segment_name}**: {seg$description}
+Spend category: {seg$spend_category}
+Estimated TAM share: {seg$estimated_tam_share * 100}%
 
 Market Context:
 {market_context}
 
-Provide your market mapping analysis as structured JSON with the fields specified in your instructions.
-  "
+Use web search to find current (2025-2026) data. Write a detailed research
+brief covering:
+
+1. **Market Size / TAM**: Find current market size estimates and forecasts.
+   Cite the source, methodology (bottom-up vs top-down), and year of estimate.
+
+2. **Key Growth Drivers** (2-3): For each driver, provide specific evidence
+   (data points, quotes, trends) and the source where you found it.
+
+3. **Representative Companies** (5-10): Publicly traded companies with direct
+   exposure to this segment. Include ticker symbols and a brief rationale for
+   why each company belongs in this segment.
+
+4. **3-Year CAGR Estimate (2026-2029)**: Provide a percentage estimate anchored
+   in analyst reports or market research. Cite the source(s) and explain how
+   you derived the estimate.
+
+Write in detailed prose. Be thorough and cite your sources. Do NOT output JSON.
+      "
+    )
+    cli::cli_alert_info("Researching segment {i}/{nrow(segments)}: {seg$segment_name}")
+    research_agent$invoke(prompt)
+  })
+
+  # Name the results by segment
+  names(research_results) <- segments$segment_name
+  research_conversation <- research_agent$llm_object
+
+  # =========================================================================
+  # Pass 2: Synthesis (no web search, structured JSON output)
+  # =========================================================================
+  combined_research <- paste(
+    purrr::imap_chr(research_results, function(text, name) {
+      glue::glue("=== {name} ===\n{text}")
+    }),
+    collapse = "\n\n"
   )
 
-  response <- agent$invoke(prompt)
+  segment_names_str <- paste(segments$segment_name, collapse = ", ")
 
-  # Parse JSON response using helper function
-  parsed <- parse_agent_json_response(response, "market_mapping")
+  synthesis_prompt <- glue::glue(
+    '
+Structure the following research findings into a JSON array.
 
-  # Check if parsing failed
-  if (!is.null(parsed$parse_error)) {
-    return(tibble::tibble(raw_response = parsed$raw_response))
-  }
+Segment names MUST match exactly: {segment_names_str}
 
-  # parsed is already a tibble from parse_agent_json_response (simplifyVector = TRUE)
-  # Just rename the column to match expected schema
-  tryCatch(
+--- BEGIN RESEARCH FINDINGS ---
+
+{combined_research}
+
+--- END RESEARCH FINDINGS ---
+
+Output a JSON array where each element has the following nested structure:
+
+```
+[
+  {{
+    "segment_name": "Exact segment name",
+    "growth_outlook": "High" | "Medium" | "Low",
+    "market_research": {{
+      "search_summary": "2-3 sentence summary of key findings",
+      "tam_estimate": "$X billion by YYYY",
+      "tam_methodology": "Bottom-up | Top-down | Blended, brief explanation",
+      "sources": ["Source 1", "Source 2"]
+    }},
+    "key_drivers": [
+      {{
+        "driver": "Driver name",
+        "evidence": "Specific data point or trend supporting this driver",
+        "source": "Where this evidence comes from"
+      }}
+    ],
+    "representative_companies": [
+      {{
+        "company": "Company Name",
+        "ticker": "TICKER",
+        "rationale": "Why this company belongs in this segment"
+      }}
+    ],
+    "estimated_cagr_2026_2029": {{
+      "value": 25.0,
+      "derivation": "How this CAGR was estimated",
+      "anchor_sources": ["Source 1", "Source 2"]
+    }}
+  }}
+]
+```
+
+Validation rules:
+- CAGR >= 20% implies growth_outlook = "High"
+- CAGR 10-20% implies growth_outlook = "Medium"
+- CAGR < 10% implies growth_outlook = "Low"
+- Each segment must have at least 5 representative companies
+- All companies must be publicly traded (no private companies)
+- Sources must be present for market_research, each key_driver, and CAGR
+- Flag any segment where research data was insufficient
+
+Output ONLY the JSON array. No commentary before or after.
+    '
+  )
+
+  cli::cli_alert_info("Synthesizing research into structured JSON...")
+  synthesis_response <- synthesis_agent$invoke(synthesis_prompt)
+  synthesis_conversation <- synthesis_agent$llm_object
+
+  # =========================================================================
+  # Parse synthesis JSON into structured tibble
+  # =========================================================================
+  result <- tryCatch(
     {
-      parsed %>%
-        dplyr::rename(estimated_cagr = estimated_cagr_2024_2027) %>%
-        tibble::as_tibble()
+      # Extract JSON from markdown code blocks if present
+      json_text <- synthesis_response
+      if (grepl("```json", synthesis_response)) {
+        json_text <- gsub(".*```json\\s*", "", synthesis_response)
+        json_text <- gsub("```.*", "", json_text)
+      } else if (grepl("```", synthesis_response)) {
+        json_text <- gsub(".*```\\s*", "", synthesis_response)
+        json_text <- gsub("```.*", "", json_text)
+      }
+
+      segments_list <- jsonlite::fromJSON(json_text, simplifyVector = FALSE)
+
+      tibble::tibble(
+        segment_name = purrr::map_chr(segments_list, "segment_name"),
+        growth_outlook = purrr::map_chr(segments_list, "growth_outlook"),
+        market_research = purrr::map(segments_list, "market_research"),
+        key_drivers = purrr::map(segments_list, "key_drivers"),
+        representative_companies = purrr::map(
+          segments_list,
+          "representative_companies"
+        ),
+        estimated_cagr = purrr::map_dbl(
+          segments_list,
+          ~ as.numeric(.x$estimated_cagr_2026_2029$value)
+        ),
+        cagr_derivation = purrr::map_chr(
+          segments_list,
+          ~ .x$estimated_cagr_2026_2029$derivation
+        ),
+        cagr_sources = purrr::map(
+          segments_list,
+          ~ .x$estimated_cagr_2026_2029$anchor_sources
+        )
+      )
     },
     error = function(e) {
       warning(glue::glue(
         "Failed to process market mapping tibble: {e$message}"
       ))
-      tibble::tibble(raw_response = as.character(response))
+      tibble::tibble(raw_response = as.character(synthesis_response))
     }
+  )
+
+  list(
+    result = result,
+    research_conversation = research_conversation,
+    synthesis_conversation = synthesis_conversation
   )
 }
 
@@ -233,13 +387,20 @@ run_growth_agent <- function(
   # Extract historical revenue growth
   growth_data <- extract_growth_data(financials)
 
+  # Build exposure line if available
+  exposure_line <- if (!is.null(company_info$ai_exposure_level)) {
+    glue::glue("**AI Exposure:** {company_info$ai_exposure_level}")
+  } else {
+    ""
+  }
+
   prompt <- glue::glue(
     "
-Forecast 3-year revenue growth (2024-2027) for:
+Forecast 3-year revenue growth (2026-2029) for:
 
 **Company:** {company_name}
 **Segment:** {company_info$primary_segment}
-**AI Exposure:** {company_info$ai_exposure_level}
+{exposure_line}
 
 **Historical Performance:**
 - 3Y Historical CAGR: {growth_data$historical_cagr}%
@@ -253,7 +414,7 @@ Develop base/bull/bear case forecasts following your instructions.
 Provide your analysis as JSON with fields:
 - historical_cagr (number)
 - ai_exposure_pct (estimated, 0-100)
-- base_cagr (number, 2024-2027 forecast)
+- base_cagr (number, 2026-2029 forecast)
 - bull_cagr (number)
 - bear_cagr (number)
 - narrative (3-4 sentences)

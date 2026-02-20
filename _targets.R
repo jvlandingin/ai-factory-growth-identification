@@ -34,114 +34,62 @@ tar_source("R/agents/")
 tar_source("R/scoring/")
 tar_source("R/pipeline_helpers.R")
 
-# Phase 4: AI Factory Growth Equity Pipeline
+# AI Factory Growth Equity Pipeline
 # 7-Stage pipeline for company identification, scoring, and ranking
+# See docs/pipeline_reference.md for detailed documentation per target
 list(
-  # ===========================================================================
-  # STAGE 1: SETUP
-  # ===========================================================================
-  # Purpose: Initialize the LLM provider and multi-agent system
-  #
-  # This stage creates:
-  # 1. gemini_llm: Google Gemini LLM instance via ellmer::chat_google()
-  # 2. all_agents: 8 specialized agents (Market Mapping, Company Ingestion,
-  #    Moat Analysis, Margin Analysis, Growth Forecast, Risk Adjustment,
-  #    Ranking, Report)
-  # 3. lead_agent: Orchestrator that coordinates all specialized agents
-  #
-  # WHY LLM?
-  # - LLMs provide reasoning capabilities for complex financial analysis
-  # - Enable natural language understanding of market dynamics and company data
-  # - Multi-agent architecture allows specialized expertise in different domains
-  #   (e.g., moat analysis requires different reasoning than growth forecasting)
-  # ===========================================================================
+  # === STAGE 1: SETUP ===
+  # Initialize LLM, 9 specialized agents, and LeadAgent orchestrator
 
   tar_target(
     name = gemini_llm,
-    command = create_llm()
+    command = create_llm(),
+    description = "Initialize Google Gemini LLM instance via ellmer"
   ),
 
   tar_target(
     name = all_agents,
-    command = create_all_agents(gemini_llm)
+    command = create_all_agents(gemini_llm),
+    description = "Create 8 specialized agents (Market Research, Market Synthesis, Moat, Margin, Growth, Risk, Ranking, Report)"
   ),
 
   tar_target(
     name = lead_agent,
-    command = create_lead_agent(gemini_llm, all_agents)
+    command = create_lead_agent(gemini_llm, all_agents),
+    description = "Create LeadAgent orchestrator for cross-validation and agent coordination"
   ),
 
-  # ===========================================================================
-  # STAGE 2: MARKET MAPPING
-  # ===========================================================================
-  # Purpose: Decompose the AI Factory ecosystem into investable segments
-  #
-  # This stage:
-  # 1. ai_factory_segments: Defines the 6 core AI Factory segments
-  #    (Compute Hardware, AI Chips, Data Center Infrastructure, Networking,
-  #    Energy/Cooling, Software/Platforms)
-  # 2. market_mapping: Uses Market Mapping Agent to analyze each segment's
-  #    market structure, key players, growth drivers, and competitive dynamics
-  #
-  # WHY LLM?
-  # - Market structure analysis requires understanding complex relationships
-  #   between technology trends, supply chains, and competitive moats
-  # - LLM can synthesize information about emerging segments (e.g., liquid cooling,
-  #   optical interconnects) that traditional rules-based systems cannot handle
-  # - Enables qualitative assessment of which segments have strongest tailwinds
-  #   from AI/hyperscale buildout
-  #
-  # Output: Structured market analysis that guides company identification
-  # ===========================================================================
+  # === STAGE 2: MARKET MAPPING (Two-Pass: Research + Synthesis) ===
+  # Decompose AI Factory ecosystem into 6 segments, research each via web
+  # search, then synthesize into structured JSON. 7 LLM calls total.
+  # Scopes company universe, grounds growth forecasts, ensures current data.
 
   tar_target(
     name = ai_factory_segments,
-    command = get_ai_factory_segments()
+    command = get_ai_factory_segments(),
+    description = "Define 6 core AI Factory value chain segments (NVIDIA taxonomy) with TAM allocations"
   ),
 
+  # We cue this to not run temporarily since it's slightly expensive
   tar_target(
     name = market_mapping,
     command = run_market_mapping_agent(
-      agent = all_agents$market_mapping,
+      research_agent = all_agents$market_research,
+      synthesis_agent = all_agents$market_synthesis,
       segments = ai_factory_segments
-    )
+    ),
+    description = "Per-segment web research (6 calls) then structured synthesis (1 call) into market analysis",
+    cue = tar_cue(mode = "never")
   ),
 
-  # ===========================================================================
-  # STAGE 3: COMPANY UNIVERSE
-  # ===========================================================================
-  # Purpose: Identify public companies and enrich with financial fundamentals
-  #
-  # This stage:
-  # 1. company_universe_raw: Uses Company Ingestion Agent to identify public
-  #    companies in each AI Factory segment based on market mapping analysis
-  # 2. company_universe_enriched: Fetches 3 years of financial data from FMP API
-  #    (income statement, balance sheet, cash flow, key metrics)
-  # 3. company_universe_final: Filters to companies with complete data and
-  #    min $500M market cap (ensures investability and data quality)
-  #
-  # WHY LLM? (company_universe_raw only)
-  # - Company Ingestion Agent uses LLM to interpret market mapping results and
-  #   identify which public companies are genuinely positioned in AI Factory segments
-  # - LLM can distinguish between companies with tangential AI exposure vs.
-  #   those with core AI Factory revenue streams
-  # - Handles edge cases (e.g., conglomerates with mixed businesses, recent pivots)
-  #   that would be difficult to capture with keyword/SIC code matching
-  #
-  # Note: Financial enrichment is purely data-driven (no LLM) via FMP API
-  #
-  # Output: Filtered company universe ready for scoring (typically 50-150 companies)
-  # ===========================================================================
+  # === STAGE 3: COMPANY UNIVERSE ===
+  # Extract companies directly from market mapping (no redundant LLM call).
+  # FMP API enriches with financials and derives market cap tier from actual data.
 
   tar_target(
     name = company_universe_raw,
-    command = {
-      agent_output <- run_company_ingestion_agent(
-        agent = all_agents$company_ingestion,
-        market_mapping = market_mapping
-      )
-      build_company_universe(agent_output)
-    }
+    command = extract_companies_from_market_mapping(market_mapping$result),
+    description = "Extract company universe from market mapping representative_companies"
   ),
 
   tar_target(
@@ -162,74 +110,22 @@ list(
     )
   ),
 
-  # ===========================================================================
-  # STAGE 4: SCORING
-  # ===========================================================================
-  # Purpose: Run 4 specialized agents to score each company on key dimensions
-  #
-  # This stage:
-  # 1. all_company_scores: Runs 4 scoring agents for each company in universe
-  #    - Moat Agent: Assesses competitive advantages (0-5 scale)
-  #      * Customer lock-in, ecosystem strength, switching costs, resource scarcity
-  #    - Margin Agent: Scores operating margin profile (0-5 scale)
-  #      * Current margin level + trend analysis (expanding/stable/compressing)
-  #    - Growth Agent: Forecasts 3-year revenue CAGR (%)
-  #      * Blends historical growth with AI Factory segment growth
-  #      * Produces base/bull/bear scenarios
-  #    - Risk Agent: Determines risk discount (0-50%)
-  #      * Execution risk, cyclicality risk, concentration risk
-  #
-  # WHY LLM? (All 4 agents)
-  # - Moat Agent: Requires qualitative assessment of competitive dynamics,
-  #   ecosystem effects, and switching costs that vary by business model
-  # - Margin Agent: Interprets margin trends in context (e.g., temporary
-  #   compression for growth investment vs. structural pressure)
-  # - Growth Agent: Synthesizes multiple inputs (historical performance,
-  #   segment dynamics, company positioning, product cycles) into coherent forecast
-  # - Risk Agent: Evaluates nuanced risk factors (execution track record,
-  #   customer concentration risk, technology disruption threats) that require
-  #   judgment beyond simple rules
-  #
-  # Process:
-  # - Sequential scoring (not parallel) to respect API rate limits
-  # - Each company takes ~30-60 seconds (4 agents × 10-15s each)
-  # - For 50 companies: ~25-50 minutes total
-  # - Errors handled gracefully (scoring_status tracks success/partial/failed)
-  #
-  # Output: all_company_scores tibble with list columns containing full agent
-  # outputs (scores + narratives) ready for Stage 5 cross-validation
-  # ===========================================================================
-
-  # V1: Sequential agent calls (current implementation)
+  # === STAGE 4: SCORING ===
+  # 4 LLM agents per company: Moat (0-5), Margin (0-5), Growth (CAGR %),
+  # Risk (0-50% discount). Sequential to respect API rate limits.
   tar_target(
     name = all_company_scores,
     command = score_all_companies(
       company_universe_final = company_universe_final,
       all_agents = all_agents,
-      market_mapping = market_mapping,
+      market_mapping = market_mapping$result,
       parallel = FALSE # Sequential to respect API rate limits
     )
   ),
 
-  # ===========================================================================
-  # STAGE 5: CROSS-VALIDATION
-  # ===========================================================================
-  # Purpose: Validate logical consistency across scoring dimensions via LeadAgent
-  #
-  # This stage:
-  # 1. validated_scores: Runs 4 validation checkpoints for each company
-  #    - post_moat: Do moat advantages support growth assumptions?
-  #    - post_margin: Does margin align with pricing power claims?
-  #    - post_growth: Are growth risks captured in risk adjustments?
-  #    - pre_ranking: Any logical inconsistencies across all 4 dimensions?
-  #
-  # WHY LLM?
-  # - LeadAgent evaluates cross-dimensional consistency using reasoning
-  # - Can identify subtle inconsistencies that rule-based validation would miss
-  # - Provides actionable feedback for score refinement
-  #
-  # Output: Validated scores with flags for HITL review
-  # ===========================================================================
+  # === STAGE 5: CROSS-VALIDATION ===
+  # LeadAgent validates consistency across scoring dimensions.
+  # Config-driven checkpoints and rescore behavior (see config.yml).
 
   tar_target(
     name = validated_scores,
@@ -241,24 +137,8 @@ list(
     )
   ),
 
-  # ===========================================================================
-  # STAGE 6: RANKING
-  # ===========================================================================
-  # Purpose: Calculate Total AI Factory Growth Score (TAFGS) and rank companies
-  #
-  # This stage:
-  # 1. all_tafgs_scores: Extracts numeric scores from validated agent outputs
-  #    and computes TAFGS = (Moat × Margin) × Growth × (1 - Risk)
-  # 2. ranked_companies: Sorts by TAFGS (descending) and adds rank + tier
-  # 3. tafgs_summary: Creates Top 20 summary table with key metrics
-  # 4. anomaly_report: Flags outliers (e.g., very high growth but low moat)
-  #
-  # WHY LLM? (Not in this stage)
-  # - Ranking is purely quantitative (no LLM)
-  # - LLM was used upstream in Stages 4-5 to generate the component scores
-  #
-  # Output: Ranked list identifying Top 20 AI Factory growth opportunities
-  # ===========================================================================
+  # === STAGE 6: RANKING (No LLM) ===
+  # TAFGS = (Moat x Margin) x Growth x (1 - Risk). Rank, tier, summarize Top 20.
 
   tar_target(
     name = all_tafgs_scores,
@@ -342,25 +222,8 @@ list(
     command = identify_tafgs_anomalies(ranked_companies)
   ),
 
-  # ===========================================================================
-  # STAGE 7: REPORTING
-  # ===========================================================================
-  # Purpose: Consolidate all pipeline outputs into a final deliverable
-  #
-  # This stage:
-  # - Packages Top 20 ranking, anomaly analysis, market mapping, and universe
-  #   summary into a single R list object
-  # - Adds metadata (report date, generation timestamp)
-  # - Output can be rendered into Quarto reports, exported to Excel, or
-  #   consumed by downstream applications
-  #
-  # WHY LLM? (Not in this stage)
-  # - Report consolidation is purely structural (no LLM)
-  # - Optional: Could add LLM-powered Report Agent (Stage 7b) to generate
-  #   natural language investment thesis and risk commentary for Top 20
-  #
-  # Output: final_report object containing all pipeline results
-  # ===========================================================================
+  # === STAGE 7: REPORTING (No LLM) ===
+  # Package all outputs into final_report list for Quarto/Excel rendering.
 
   tar_target(
     name = final_report,
@@ -368,7 +231,9 @@ list(
       list(
         top_20 = tafgs_summary,
         anomalies = anomaly_report,
-        market_mapping = market_mapping,
+        market_mapping = market_mapping$result,
+        research_conversation = market_mapping$research_conversation,
+        synthesis_conversation = market_mapping$synthesis_conversation,
         universe_summary = create_universe_summary(company_universe_final),
         report_date = Sys.Date(),
         generated_at = Sys.time()

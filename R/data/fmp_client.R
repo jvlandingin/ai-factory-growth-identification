@@ -39,9 +39,9 @@ fmp_get_income_statement <- function(symbol, limit = 5, period = "annual") {
       period = period,
       apikey = api_key
     ) %>%
-    httr2::req_timeout(30) %>%  # 30 second timeout
-    httr2::req_retry(max_tries = 3, backoff = ~2) %>%  # Retry with exponential backoff
-    httr2::req_error(is_error = \(resp) FALSE) %>%  # Don't auto-throw on HTTP errors
+    httr2::req_timeout(30) %>% # 30 second timeout
+    httr2::req_retry(max_tries = 3, backoff = ~2) %>% # Retry with exponential backoff
+    httr2::req_error(is_error = \(resp) FALSE) %>% # Don't auto-throw on HTTP errors
     httr2::req_perform()
 
   # Check HTTP status
@@ -69,7 +69,7 @@ fmp_get_income_statement <- function(symbol, limit = 5, period = "annual") {
       "FMP API error %d for %s: %s",
       status,
       symbol,
-      substr(body, 1, 200)  # First 200 chars of error message
+      substr(body, 1, 200) # First 200 chars of error message
     ))
   }
 
@@ -132,7 +132,9 @@ fmp_get_balance_sheet <- function(symbol, limit = 5, period = "annual") {
     }
     stop(sprintf(
       "FMP API error %d for %s: %s",
-      status, symbol, httr2::resp_body_string(response)
+      status,
+      symbol,
+      httr2::resp_body_string(response)
     ))
   }
 
@@ -177,7 +179,9 @@ fmp_get_profile <- function(symbol) {
     }
     stop(sprintf(
       "FMP API error %d for %s: %s",
-      status, symbol, httr2::resp_body_string(response)
+      status,
+      symbol,
+      httr2::resp_body_string(response)
     ))
   }
 
@@ -189,7 +193,7 @@ fmp_get_profile <- function(symbol) {
       "No profile data returned for '%s'. Continuing without profile data.",
       symbol
     ))
-    return(tibble::tibble())  # Return empty tibble, not fatal
+    return(tibble::tibble()) # Return empty tibble, not fatal
   }
 
   tibble::as_tibble(data)
@@ -206,23 +210,26 @@ fmp_get_profile <- function(symbol) {
 fmp_fetch_company_data <- function(symbol, years = 5) {
   cat("Fetching FMP data for", symbol, "...\n")
 
-  tryCatch({
-    list(
-      income_statement = fmp_get_income_statement(symbol, limit = years),
-      balance_sheet = fmp_get_balance_sheet(symbol, limit = years),
-      profile = fmp_get_profile(symbol),
-      ticker = symbol,
-      fetch_date = Sys.Date()
-    )
-  }, error = function(e) {
-    warning("Failed to fetch FMP data for ", symbol, ": ", e$message)
-    list(
-      income_statement = NULL,
-      balance_sheet = NULL,
-      profile = NULL,
-      ticker = symbol,
-      fetch_date = Sys.Date(),
-      error = e$message
-    )
-  })
+  tryCatch(
+    {
+      list(
+        income_statement = fmp_get_income_statement(symbol, limit = years),
+        balance_sheet = fmp_get_balance_sheet(symbol, limit = years),
+        profile = fmp_get_profile(symbol),
+        ticker = symbol,
+        fetch_date = Sys.Date()
+      )
+    },
+    error = function(e) {
+      warning("Failed to fetch FMP data for ", symbol, ": ", e$message)
+      list(
+        income_statement = NULL,
+        balance_sheet = NULL,
+        profile = NULL,
+        ticker = symbol,
+        fetch_date = Sys.Date(),
+        error = e$message
+      )
+    }
+  )
 }

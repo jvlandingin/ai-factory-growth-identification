@@ -1,6 +1,45 @@
 # Company Universe - Company Identification and Management
 # Functions for building and managing the company universe for AI Factory analysis
 
+#' Extract Company Universe from Market Mapping
+#'
+#' @description
+#' Extracts representative companies directly from market mapping output, avoiding
+#' redundant LLM call to re-identify the same companies.
+#'
+#' @param market_mapping_result Tibble from market mapping with representative_companies column
+#'
+#' @return Tibble with columns:
+#'   - company_id: Unique integer identifier
+#'   - company_name: Company name
+#'   - ticker: Stock ticker symbol (uppercase)
+#'   - primary_segment: AI Factory segment
+#'   - exposure_rationale: Why company belongs in segment
+#'   - status: Processing status (active)
+#'
+#' @export
+extract_companies_from_market_mapping <- function(market_mapping_result) {
+  universe <- market_mapping_result %>%
+    dplyr::select(segment_name, representative_companies) %>%
+    tidyr::unnest(representative_companies) %>%
+    unnest_wider(col = representative_companies) |>
+    dplyr::transmute(
+      company_id = dplyr::row_number(),
+      company_name = company,
+      ticker = toupper(ticker),
+      primary_segment = segment_name,
+      exposure_rationale = rationale,
+      status = "active",
+      added_date = Sys.Date()
+    )
+
+  message(glue::glue(
+    "✓ Extracted {nrow(universe)} companies from market mapping"
+  ))
+
+  universe
+}
+
 #' Build Company Universe from Agent Output
 #'
 #' Takes the output from the Company Ingestion Agent and creates a structured
@@ -99,12 +138,13 @@ build_company_universe <- function(agent_output) {
 #' and creates financial summaries. Handles fetch failures gracefully by marking
 #' data quality status.
 #'
-#' @param universe Tibble from build_company_universe()
+#' @param universe Tibble from extract_companies_from_market_mapping()
 #' @param years Number of years of historical financial data to fetch (default 3)
 #' @param parallel Use parallel processing for faster fetching (default TRUE)
 #'
 #' @return Tibble combining universe data with financial metrics:
 #'   - All original universe columns
+#'   - market_cap_tier: Derived from actual market cap (Mega/Large/Mid/Small)
 #'   - market_cap_billions: Actual market cap from financial data
 #'   - operating_margin_pct: Current operating margin (TTM)
 #'   - margin_yoy_change_bps: Year-over-year margin change in basis points
@@ -163,13 +203,12 @@ enrich_universe_with_financials <- function(
   # Merge with universe
   enriched <- universe %>%
     dplyr::left_join(
-      financial_summaries %>% dplyr::select(-market_cap_tier),
+      financial_summaries %>% dplyr::select(-dplyr::any_of("market_cap_tier")),
       by = "ticker"
     ) %>%
     dplyr::mutate(
-      # Update market cap tier if actual data differs from agent estimate
-      market_cap_tier_actual = classify_market_cap_tier(market_cap_billions),
-      tier_mismatch = (market_cap_tier != market_cap_tier_actual)
+      # Derive market cap tier from actual financial data
+      market_cap_tier = classify_market_cap_tier(market_cap_billions)
     )
 
   # Add nested financial data for downstream use
@@ -351,14 +390,22 @@ create_universe_summary <- function(universe) {
     total_companies = nrow(universe),
     by_segment = universe %>%
       dplyr::count(primary_segment, name = "count") %>%
-      dplyr::arrange(dplyr::desc(count)),
-    by_market_cap_tier = universe %>%
-      dplyr::count(market_cap_tier, name = "count") %>%
-      dplyr::arrange(dplyr::desc(count)),
-    by_exposure_level = universe %>%
-      dplyr::count(ai_exposure_level, name = "count") %>%
       dplyr::arrange(dplyr::desc(count))
   )
+
+  # Add market cap tier summary if available
+  if ("market_cap_tier" %in% names(universe)) {
+    summary$by_market_cap_tier <- universe %>%
+      dplyr::count(market_cap_tier, name = "count") %>%
+      dplyr::arrange(dplyr::desc(count))
+  }
+
+  # Add exposure level summary if available (legacy field)
+  if ("ai_exposure_level" %in% names(universe)) {
+    summary$by_exposure_level <- universe %>%
+      dplyr::count(ai_exposure_level, name = "count") %>%
+      dplyr::arrange(dplyr::desc(count))
+  }
 
   # Add financial data quality summary if available
   if ("data_quality" %in% names(universe)) {

@@ -46,24 +46,28 @@ normalize_segment_name <- function(segment_name) {
   segment_lower <- tolower(trimws(segment_name))
 
   # Map variations to canonical names (vectorized with dplyr::case_when)
+  # Canonical names match get_ai_factory_segments()$segment_name
   normalized <- dplyr::case_when(
     # Handle NA first
     is.na(segment_name) ~ NA_character_,
 
-    # Infrastructure
-    grepl("infrastructure", segment_lower, ignore.case = TRUE) ~ "Infrastructure",
+    # Accelerated Computing (formerly "Compute Hardware")
+    grepl("compute|gpu|processor|chip|semiconductor|accelerat|asic|tpu|server", segment_lower, ignore.case = TRUE) ~ "Accelerated Computing",
 
-    # Compute Hardware
-    grepl("compute|gpu|processor|chip|semiconductor", segment_lower, ignore.case = TRUE) ~ "Compute Hardware",
+    # Networking & Interconnects
+    grepl("network|ethernet|nvlink|infiniband|interconnect", segment_lower, ignore.case = TRUE) ~ "Networking & Interconnects",
 
-    # Networking
-    grepl("network|ethernet", segment_lower, ignore.case = TRUE) ~ "Networking",
+    # AI-Optimized Storage
+    grepl("storage|file.?system|data.?lake|nvme", segment_lower, ignore.case = TRUE) ~ "AI-Optimized Storage",
 
-    # Power & Cooling
-    grepl("power|cooling|thermal|hvac", segment_lower, ignore.case = TRUE) ~ "Power & Cooling",
+    # Power & Cooling Systems
+    grepl("power|cooling|thermal|hvac|electrical|liquid.?cool", segment_lower, ignore.case = TRUE) ~ "Power & Cooling Systems",
 
-    # Software
-    grepl("software|platform|ml|ai", segment_lower, ignore.case = TRUE) ~ "Software",
+    # Infrastructure & Facilities
+    grepl("infrastructure|facilit|construction|data.?center|real.?estate", segment_lower, ignore.case = TRUE) ~ "Infrastructure & Facilities",
+
+    # AI Software & Platforms
+    grepl("software|platform|mlops|orchestrat|cuda|tensorrt", segment_lower, ignore.case = TRUE) ~ "AI Software & Platforms",
 
     # Default: return original (with trimmed whitespace)
     TRUE ~ trimws(segment_name)
@@ -114,13 +118,16 @@ normalize_segment_name <- function(segment_name) {
 #' \dontrun{
 #' llm <- create_llm()
 #' agents <- create_all_agents(llm)
-#' market_results <- run_market_mapping_agent(agents$market_mapping, segments)
+#' market_results <- run_market_mapping_agent(
+#'   agents$market_research, agents$market_synthesis, segments
+#' )
 #' }
 #'
 #' @export
 create_all_agents <- function(llm) {
   list(
-    market_mapping = create_market_mapping_agent(llm),
+    market_research = create_market_research_agent(llm),
+    market_synthesis = create_market_synthesis_agent(),
     company_ingestion = create_company_ingestion_agent(llm),
     moat = create_moat_agent(llm),
     margin = create_margin_agent(llm),

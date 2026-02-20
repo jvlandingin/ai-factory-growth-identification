@@ -1,0 +1,261 @@
+# Pipeline Reference
+
+Detailed documentation for the 7-stage `targets` pipeline. For code, see [`_targets.R`](../_targets.R).
+
+## Quick Reference
+
+| \# | Target | Stage | Uses LLM? | Description |
+|---------------|---------------|---------------|---------------|---------------|
+| 1 | `gemini_llm` | 1 - Setup | -- | Initialize Google Gemini LLM instance via ellmer |
+| 2 | `all_agents` | 1 - Setup | -- | Create 9 specialized agents (Market Research, Market Synthesis, Company Ingestion, Moat, Margin, Growth, Risk, Ranking, Report) |
+| 3 | `lead_agent` | 1 - Setup | -- | Create LeadAgent orchestrator for cross-validation and agent coordination |
+| 4 | `ai_factory_segments` | 2 - Market Mapping | No | Define 6 core AI Factory value chain segments (NVIDIA taxonomy) with TAM allocations |
+| 5 | `market_mapping` | 2 - Market Mapping | Yes (7 calls) | Per-segment web research (6 calls) then structured synthesis (1 call) into market analysis |
+| 6 | `company_universe_raw` | 3 - Company Universe | Yes | LLM identifies public companies per segment from market mapping results |
+| 7 | `company_universe_enriched` | 3 - Company Universe | No | Fetch 3 years of financial data from FMP API |
+| 8 | `company_universe_final` | 3 - Company Universe | No | Filter to companies with complete data and min \$500M market cap |
+| 9 | `all_company_scores` | 4 - Scoring | Yes (4/company) | Run Moat, Margin, Growth, Risk agents sequentially for each company |
+| 10 | `validated_scores` | 5 - Cross-Validation | Yes (1-4/company) | LeadAgent validates logical consistency across scoring dimensions |
+| 11 | `all_tafgs_scores` | 6 - Ranking | No | Extract numeric scores and compute TAFGS |
+| 12 | `ranked_companies` | 6 - Ranking | No | Sort by TAFGS descending, assign rank and tier |
+| 13 | `tafgs_summary` | 6 - Ranking | No | Top 20 summary table with key metrics |
+| 14 | `anomaly_report` | 6 - Ranking | No | Flag outliers (e.g., high growth but low moat) |
+| 15 | `final_report` | 7 - Reporting | No | Package all outputs into single deliverable |
+
+------------------------------------------------------------------------
+
+## Stage 1: Setup
+
+**Purpose:** Initialize the LLM provider and multi-agent system.
+
+**Targets:** `gemini_llm`, `all_agents`, `lead_agent`
+
+### Why LLM?
+
+-   LLMs provide reasoning capabilities for complex financial analysis
+-   Enable natural language understanding of market dynamics and company data
+-   Multi-agent architecture allows specialized expertise in different domains (e.g., moat analysis requires different reasoning than growth forecasting)
+
+### Targets Detail
+
+**`gemini_llm`** -- Creates a Google Gemini LLM instance via `ellmer::chat_google_gemini()`. Requires `GOOGLE_API_KEY` environment variable. Configuration (model, temperature, max_tokens) centralized in `create_llm_config()` in `R/data/data_sources.R`.
+
+**`all_agents`** -- Instantiates all 9 specialized agents via `create_all_agents(llm)`. Returns a named list. Note: Market Research agent registers `google_tool_web_search()` on the shared LLM; Market Synthesis agent creates its own fresh LLM instance to avoid the shared mutation issue.
+
+**`lead_agent`** -- Creates the LeadAgent orchestrator via `create_lead_agent()`. Coordinates cross-validation in Stage 5. Not included in the `all_agents` list due to its special orchestration role.
+
+------------------------------------------------------------------------
+
+## Stage 2: Market Mapping
+
+**Purpose:** Decompose the AI Factory ecosystem into investable segments and produce a structured, web-grounded market map that drives the rest of the pipeline.
+
+**Targets:** `ai_factory_segments`, `market_mapping`
+
+### Why This Stage Matters for the Project Goal
+
+The project aims to systematically identify, score, and rank public companies best positioned for superior equity growth over the next 3 years (2026-2029), driven by the global build-out of AI Factories and hyperscale data centers. Market mapping is the foundational analytical step that converts this thesis into actionable inputs:
+
+1.  **Scopes the company universe** -- Representative companies identified per segment feed directly into Stage 3 (Company Ingestion), ensuring the pipeline evaluates companies with genuine AI Factory exposure rather than relying on static, manually-curated lists.
+
+2.  **Grounds growth forecasts** -- Segment-level CAGR estimates (2026-2029) become inputs to the Growth Forecast Agent in Stage 4. A company's growth score is partly derived from how fast its primary segment is growing, preventing hallucinated growth rates detached from market reality.
+
+3.  **Enables segment-relative ranking** -- The final TAFGS ranking is more meaningful when companies are contextualized within their segment. A 20% CAGR in a 35% CAGR segment signals a laggard; the same 20% in a 10% CAGR segment signals outperformance.
+
+4.  **Ensures current data** -- The research agent uses Google web search to find current analyst reports and earnings data, so TAM and CAGR estimates are anchored in real market data rather than LLM training cutoff knowledge.
+
+### Two-Pass Architecture
+
+Market mapping uses a two-pass architecture (Research + Synthesis) to work around an ellmer streaming bug where `google_tool_web_search()` grounding metadata conflicts with complex structured JSON output, causing `AssistantTurn @json must be <list>, not <NULL>` errors.
+
+**Pass 1 -- Research (6 LLM calls):**
+
+-   Market Research Agent called once per AI Factory segment
+
+-   Uses Google web search to gather current analyst reports, earnings data, and industry forecasts - Outputs plain text research briefs (no JSON)
+
+-   Each brief covers: TAM with sources, growth drivers with evidence, representative companies with tickers, CAGR estimate with anchor sources
+
+**Pass 2 -- Synthesis (1 LLM call):**
+
+-   Market Synthesis Agent called once with all 6 research briefs
+
+-   Structures findings into nested JSON matching the expected schema
+
+-   Uses its own fresh LLM instance (no web search registered) to avoid the streaming bug - Validates consistency: CAGR \>= 20% implies "High" outlook, 10-20% implies "Medium", \< 10% implies "Low"
+
+### Targets Detail
+
+**`ai_factory_segments`** -- Static definitions of the 6 AI Factory value chain segments aligned with NVIDIA Enterprise AI Factory architecture. Each segment has: name, description, spend category (CapEx/OpEx), and estimated TAM share. Segments: Accelerated Computing (50%), Networking & Interconnects (15%), AI-Optimized Storage (8%), Power & Cooling Systems (12%), Infrastructure & Facilities (10%), AI Software & Platforms (5%).
+
+**`market_mapping`** -- Returns `list(result, research_conversation, synthesis_conversation)`.
+
+-   `result`: Tibble with one row per segment containing:
+
+    -   `segment_name`, `growth_outlook` (High/Medium/Low)
+
+    -   `market_research`: Nested list with `search_summary`, `tam_estimate`, `tam_methodology`, `sources`
+
+    -   `key_drivers`: List of objects with `driver`, `evidence`, `source`
+
+    -   `representative_companies`: List of objects with `company`, `ticker`, `rationale`
+
+    -   `estimated_cagr`: Numeric CAGR % (2026-2029)
+
+        -   `cagr_derivation`: How the CAGR was derived
+
+        -   `cagr_sources`: Anchor sources for the estimate
+
+-   `research_conversation`, `synthesis_conversation`: Agent conversation histories for logging/post-hoc review
+
+    Downstream targets use `market_mapping$result`
+
+------------------------------------------------------------------------
+
+## Stage 3: Company Universe
+
+**Purpose:** Identify public companies and enrich with financial fundamentals.
+
+**Targets:** `company_universe_raw`, `company_universe_enriched`, `company_universe_final`
+
+### Why LLM? (company_universe_raw only)
+
+-   Company Ingestion Agent uses LLM to interpret market mapping results and identify which public companies are genuinely positioned in AI Factory segments
+-   LLM can distinguish between companies with tangential AI exposure vs. those with core AI Factory revenue streams
+-   Handles edge cases (e.g., conglomerates with mixed businesses, recent pivots) that would be difficult to capture with keyword/SIC code matching
+
+Financial enrichment (`company_universe_enriched`) is purely data-driven (no LLM) via FMP API.
+
+### Targets Detail
+
+**`company_universe_raw`** -- Company Ingestion Agent identifies 30-50 public companies across all segments. Returns tibble with: `company_name`, `ticker`, `exchange`, `market_cap_tier`, `primary_segment`, `ai_exposure_level`, `exposure_rationale`.
+
+**`company_universe_enriched`** -- Fetches 3 years of financial data from FMP API for each company: income statement, balance sheet, cash flow, key metrics. No LLM involved.
+
+**`company_universe_final`** -- Filters to companies with complete financial data and minimum \$500M market cap. Ensures investability and data quality. Typically produces 50-150 companies.
+
+------------------------------------------------------------------------
+
+## Stage 4: Scoring
+
+**Purpose:** Run 4 specialized agents to score each company on key dimensions.
+
+**Targets:** `all_company_scores`
+
+### Scoring Dimensions
+
+| Agent | Dimension | Scale | What It Measures |
+|-----------------|-----------------|-----------------|----------------------|
+| Moat Agent | Competitive moat | 0-5 | Customer lock-in, ecosystem strength, switching costs, resource scarcity |
+| Margin Agent | Operating margin | 0-5 | Current margin level + trend (expanding/stable/compressing) |
+| Growth Agent | Revenue growth | CAGR % | 3-year forecast (2026-2029) with base/bull/bear scenarios |
+| Risk Agent | Risk discount | 0-50% | Execution risk, cyclicality risk, concentration risk |
+
+### Why LLM? (All 4 agents)
+
+-   **Moat Agent:** Requires qualitative assessment of competitive dynamics, ecosystem effects, and switching costs that vary by business model
+-   **Margin Agent:** Interprets margin trends in context (e.g., temporary compression for growth investment vs. structural pressure)
+-   **Growth Agent:** Synthesizes multiple inputs (historical performance, segment dynamics, company positioning, product cycles) into coherent forecast
+-   **Risk Agent:** Evaluates nuanced risk factors (execution track record, customer concentration risk, technology disruption threats) that require judgment beyond simple rules
+
+### Process
+
+-   Sequential scoring (not parallel) to respect API rate limits
+-   Each company takes \~30-60 seconds (4 agents x 10-15s each)
+-   For 50 companies: \~25-50 minutes total
+-   Errors handled gracefully (`scoring_status` tracks success/partial/failed)
+
+### Targets Detail
+
+**`all_company_scores`** -- Tibble with one row per company and list columns containing full agent outputs (scores + narratives). Columns include: `company_name`, `ticker`, `primary_segment`, `moat_score` (list), `margin_score` (list), `growth_forecast` (list), `risk_discount` (list), `scoring_status`.
+
+------------------------------------------------------------------------
+
+## Stage 5: Cross-Validation
+
+**Purpose:** Validate logical consistency across scoring dimensions via LeadAgent.
+
+**Targets:** `validated_scores`
+
+### Validation Checkpoints
+
+| Checkpoint | Agents | Question |
+|----------------------------|--------------------|------------------------|
+| post_moat | Moat + Growth | Do moat advantages support growth assumptions? |
+| post_margin | Margin + Moat | Does margin align with pricing power claims? |
+| post_growth | Growth + Risk | Are growth risks captured in risk adjustments? |
+| pre_ranking | All 4 | Any logical inconsistencies across all dimensions? |
+
+### Why LLM?
+
+-   LeadAgent evaluates cross-dimensional consistency using reasoning
+-   Can identify subtle inconsistencies that rule-based validation would miss (e.g., "high growth forecast but weak moat" or "strong moat but low margins")
+-   Provides actionable feedback for score refinement
+
+### Configuration (config.yml)
+
+Validation behavior is config-driven to control LLM costs:
+
+| Config Profile | Checkpoints | Max Iterations | Rescore on Flag | LLM calls/company |
+|---------------|---------------|---------------|---------------|---------------|
+| default        | pre_ranking | 1              | no              | 1                 |
+| development    | pre_ranking | 1              | no              | 1                 |
+| integration    | all 4       | 2              | yes             | 4-12              |
+| production     | all 4       | 2              | yes             | 4-12              |
+
+When `rescore_on_flag` is enabled: checkpoint flags inconsistency --\> `rescore_flagged_agents()` re-invokes relevant agents with validation feedback --\> updated scores re-validated --\> capped by `max_iterations`.
+
+### Targets Detail
+
+**`validated_scores`** -- Same structure as `all_company_scores` with added `validation_status` column. Companies flagged by validation are marked for HITL review.
+
+------------------------------------------------------------------------
+
+## Stage 6: Ranking
+
+**Purpose:** Calculate Total AI Factory Growth Score (TAFGS) and rank companies.
+
+**Targets:** `all_tafgs_scores`, `ranked_companies`, `tafgs_summary`, `anomaly_report`
+
+### TAFGS Formula
+
+```         
+TAFGS = (Moat Score x Margin Score) x Growth CAGR x (1 - Risk Discount)
+```
+
+-   **Moat Score (0-5):** Average of lock-in, ecosystem, switching costs, scarcity
+-   **Margin Score (0-5):** 40%+ --\> 5, 30-40% --\> 4, 20-30% --\> 3, 10-20% --\> 2, \<10% --\> 1
+-   **Growth CAGR:** 3-year forecast % (base case from Growth Agent)
+-   **Risk Discount (0-50%):** Sum of execution + cyclicality + concentration risk
+
+### Why No LLM?
+
+Ranking is purely quantitative. LLM was used upstream in Stages 4-5 to generate the component scores; this stage just applies the formula and sorts.
+
+### Targets Detail
+
+**`all_tafgs_scores`** -- Extracts numeric scores from validated agent outputs (list columns) into a flat tibble. Handles `total_discount` as percentage (0-50) vs decimal (0-0.50) conversion. Drops companies with any missing score component.
+
+**`ranked_companies`** -- Sorts by TAFGS descending. Adds `rank` (integer) and `tier` (Tier 1: ranks 1-5, Tier 2: 6-10, Tier 3: 11-15, Tier 4: 16-20).
+
+**`tafgs_summary`** -- Formatted Top 20 summary table with company name, ticker, segment, all score components, and TAFGS.
+
+**`anomaly_report`** -- Flags companies with extreme or inconsistent scores for manual review. Examples: very high growth but low moat, strong moat but compressing margins.
+
+------------------------------------------------------------------------
+
+## Stage 7: Reporting
+
+**Purpose:** Consolidate all pipeline outputs into a final deliverable.
+
+**Targets:** `final_report`
+
+### Why No LLM?
+
+Report consolidation is purely structural. Optional future enhancement: LLM-powered Report Agent (Stage 7b) to generate natural language investment thesis and risk commentary for Top 20.
+
+### Targets Detail
+
+**`final_report`** -- R list containing: - `top_20`: TAFGS summary table - `anomalies`: Anomaly report - `market_mapping`: Market mapping result tibble - `research_conversation`: Market Research Agent conversation history - `synthesis_conversation`: Market Synthesis Agent conversation history - `universe_summary`: Company universe statistics - `report_date`: Date of report generation - `generated_at`: Timestamp
+
+Output can be rendered into Quarto reports, exported to Excel, or consumed by downstream applications.

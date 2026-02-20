@@ -54,9 +54,21 @@ TAFGS = (Moat Score × Margin Score) × Growth CAGR × (1 - Risk Discount)
 
 ## Key Configuration
 
-- **LLM Provider:** Google Gemini via `ellmer::chat_google()`
+- **LLM Provider:** Google Gemini via `ellmer::chat_google_gemini()`
 - **Required env var:** `GOOGLE_API_KEY`
 - **HITL Mode:** Pipeline pauses after scoring and cross-validation for manual review
+
+## Package Reference (Skills)
+
+Detailed reference for the two core LLM packages lives in `.claude/skills/`:
+
+- **`.claude/skills/ellmer/SKILL.md`** - ellmer chat interface: constructors, tool registration, built-in Google tools (`google_tool_web_search`, `google_tool_web_fetch`), structured output types, and gotchas (ToolBuiltIn vs ToolDef, in-place mutation)
+- **`.claude/skills/mini007/SKILL.md`** - mini007 agent framework: Agent/LeadAgent R6 classes, `invoke()`, `register_tools()`, `export_messages_history()`, budget tracking, and gotchas (shared LLM mutation, ToolDef-only registration)
+
+**Key gotchas to remember:**
+- `register_tool()` on ellmer chat objects **mutates in place** — if a shared `llm` is used across agents, tool registration affects all of them
+- mini007's `register_tools()` only accepts `ellmer::ToolDef`. For built-in tools like `google_tool_web_search()` (returns `ToolBuiltIn`), register directly on the `llm` object before passing to `Agent$new()`
+- `agent$export_messages_history()` returns a **file path**, not content. Use `agent$llm_object` to access the conversation directly
 
 ## File Organization
 

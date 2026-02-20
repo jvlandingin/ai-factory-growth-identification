@@ -28,6 +28,9 @@ development:
   run_llm_tests: false
   validation_checkpoints:
     - pre_ranking
+    - post_margin
+    - post_growth
+    - pre_ranking
   validation_max_iterations: 1
   validation_rescore_on_flag: false
 

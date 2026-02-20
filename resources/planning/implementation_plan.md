@@ -2,7 +2,7 @@
 
 ## Overview
 
-Build an 8-agent multi-agent system using R to identify, score, and rank public companies positioned for growth from AI Factory buildout.
+Build a 9-agent multi-agent system using R to identify, score, and rank public companies positioned for growth from AI Factory buildout.
 
 **Tech Stack:** `targets` + `ellmer` + `mini007` + `tidyverse` + `tidyquant`
 
@@ -22,13 +22,20 @@ Build an 8-agent multi-agent system using R to identify, score, and rank public 
 
 ---
 
-## Current Status (February 16, 2026)
+## Current Status (February 19, 2026)
 
 All 3 critical issues from the previous assessment have been resolved:
 
 - ~~Issue #1: Stage 5 (Cross-Validation) Not Integrated~~ → ✅ **FIXED** - `validated_scores` target wired into pipeline
 - ~~Issue #2: Stage 6 (Ranking) Uses Mock Data~~ → ✅ **FIXED** - `all_tafgs_scores` extracts real scores from `validated_scores`
 - ~~Issue #3: V1 vs V2 Scoring Decision Pending~~ → ✅ **DECIDED** - V1 chosen, V2 dropped (see Architecture Decisions below)
+
+**Recent Changes (February 19, 2026):**
+- ✅ Stage 2 refactored: Market Mapping Agent split into Market Research Agent (per-segment web search, plain text) + Market Synthesis Agent (structured JSON, no web search) — fixes ellmer streaming bug
+- ✅ Agent count: 8 → 9 (Market Research + Market Synthesis replace Market Mapping)
+- ✅ Market context enriched with referenced demand drivers and market sizing anchors
+- ✅ CAGR forecast horizon explicit: 2026-2029 (3-year)
+- ✅ JSON output schema enriched with per-step sources and derivation chain
 
 **Remaining Work:**
 - 🟡 End-to-end pipeline test on real companies (requires LLM API calls)
@@ -47,7 +54,7 @@ agentic_network_ai_factory_growth_identification/
 ├── config.yml                      # Project config (validation, API, test settings)
 ├── R/
 │   ├── agents/
-│   │   ├── agent_definitions.R     # All 8 agent definitions
+│   │   ├── agent_definitions.R     # All 9 agent definitions (incl. Market Research + Synthesis)
 │   │   ├── lead_agent_setup.R      # LeadAgent config, cross-validation, rescore logic
 │   │   └── agent_tools.R           # Agent execution wrappers + JSON parsing
 │   ├── data/
@@ -83,8 +90,8 @@ agentic_network_ai_factory_growth_identification/
 Stage 1: Setup
   └── llm_config → agents → lead_agent
 
-Stage 2: Market Mapping
-  └── ai_factory_segments → Market Mapping Agent → market_mapping
+Stage 2: Market Mapping (Two-Pass)
+  └── ai_factory_segments → Market Research Agent (×6 segments) → Market Synthesis Agent → market_mapping
 
 Stage 3: Company Universe
   └── Company Ingestion Agent → company_universe
@@ -113,11 +120,12 @@ Stage 7: Reporting
 | Agent | Role | Output |
 |------------------------|---------------------|---------------------------|
 | **LeadAgent** (Orchestrator) | Decomposes tasks, routes cross-validation, synthesizes results | Coordination |
-| Market Mapping | Maps AI Factory spend across 5 segments | Market analysis JSON |
+| Market Research | Researches each AI Factory segment via web search (called 6×) | Plain text research briefs |
+| Market Synthesis | Structures all research briefs into nested JSON (called 1×) | Market analysis JSON |
 | Company Ingestion | Identifies public companies with AI Factory exposure | Company universe tibble |
 | Moat Analysis | Scores moat 0-5 (lock-in, ecosystem, switching costs, scarcity) | Score + narrative |
 | Margin Analysis | Normalizes operating margin to 0-5 score | Score + trend analysis |
-| Growth Forecast | Projects 3-year AI-driven CAGR | CAGR + scenarios |
+| Growth Forecast | Projects 3-year AI-driven CAGR (2026-2029) | CAGR + scenarios |
 | Risk Adjustment | Applies 0-50% discount (execution, cyclicality, concentration) | Discount + justification |
 | Ranking | Computes TAFGS, ranks companies | Ranked tibble |
 | Report | Generates investor-ready Top 20 output | Quarto report |
@@ -151,7 +159,7 @@ TAFGS = (Moat Score × Margin Score) × Growth CAGR × (1 - Risk Discount)
 ## Key Files to Create/Modify
 
 1.  **\_targets.R** - Replace placeholder with full pipeline
-2.  **R/agents/agent_definitions.R** - Define 8 agents with instructions
+2.  **R/agents/agent_definitions.R** - Define 9 agents with instructions
 3.  **R/agents/lead_agent_setup.R** - LeadAgent + cross-validation
 4.  **R/agents/agent_tools.R** - `run_*_agent()` wrappers
 5.  **R/data/data_sources.R** - LLM config, segment definitions
@@ -184,7 +192,7 @@ packages <- c(
 
 -   Update renv with packages
 -   Create `R/data/data_sources.R` (LLM config, segments)
--   Create `R/agents/agent_definitions.R` (all 8 agents)
+-   Create `R/agents/agent_definitions.R` (all 9 agents)
 -   Create `R/agents/lead_agent_setup.R`
 
 ### Phase 2: Data Layer ✅ **COMPLETE**
@@ -265,6 +273,28 @@ targets::tar_manifest()
 - ✅ Fixed `calculate_tafgs_preview()` - same list column unwrapping + risk percentage/decimal handling
 
 #### Architecture Decisions
+
+**Market Mapping: Two-Pass (Research + Synthesis)**
+
+The original single Market Mapping Agent (1 LLM call with web search + structured JSON output) triggered an ellmer streaming bug (`AssistantTurn @json must be <list>, not <NULL>`) where `google_tool_web_search()` grounding metadata conflicts with complex nested JSON output in ellmer's stream merger.
+
+**Solution:** Split into two agents with 7 LLM calls total:
+- **Market Research Agent** (6 calls): Called once per AI Factory segment. Has `google_tool_web_search()` registered. Outputs plain text research briefs covering TAM, growth drivers, representative companies, and CAGR estimates with cited sources.
+- **Market Synthesis Agent** (1 call): Creates its own fresh LLM instance (no web search). Receives all 6 research briefs and structures them into the nested JSON schema. Validates consistency (CAGR ↔ growth outlook, public companies only, sources present).
+
+| Criterion | Single Agent (old) | Two-Pass (new) |
+|-----------|-------------------|----------------|
+| LLM calls | 1 | 7 (6 research + 1 synthesis) |
+| Web search | Yes (causes bug) | Research only (no bug) |
+| Output quality | Shallow (all 6 segments in 1 call) | Deeper (focused per-segment research) |
+| Structured output | Fragile (web search + JSON) | Robust (separated concerns) |
+
+**Changes made (February 19, 2026):**
+- `create_market_mapping_agent()` replaced with `create_market_research_agent()` + `create_market_synthesis_agent()`
+- `run_market_mapping_agent()` rewritten for two-pass orchestration (new signature: `research_agent, synthesis_agent, segments`)
+- `create_all_agents()` updated: 8 → 9 agents (`market_research` + `market_synthesis` replace `market_mapping`)
+- `_targets.R` updated: passes both agents, Stage 2 comments rewritten
+- `final_report` target: `$conversation` → `$research_conversation` + `$synthesis_conversation`
 
 **V1 vs V2 Scoring: V1 Chosen (Sequential)**
 
