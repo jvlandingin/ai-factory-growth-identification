@@ -53,7 +53,7 @@ list(
   tar_target(
     name = all_agents,
     command = create_all_agents(gemini_llm),
-    description = "Create 8 specialized agents (Market Research, Market Synthesis, Moat, Margin, Growth, Risk, Ranking, Report)"
+    description = "Create 9 specialized agents (Market Research, Market Synthesis, Company Ingestion, Moat, Margin, Growth, Risk, Ranking, Report)"
   ),
 
   tar_target(
@@ -92,13 +92,16 @@ list(
   ),
 
   # === STAGE 3: COMPANY UNIVERSE ===
-  # Extract companies directly from market mapping (no redundant LLM call).
+  # Company Ingestion Agent identifies eligible public companies from market mapping.
   # FMP API enriches with financials and derives market cap tier from actual data.
 
   tar_target(
     name = company_universe_raw,
-    command = extract_companies_from_market_mapping(market_mapping$result),
-    description = "Extract company universe from market mapping representative_companies"
+    command = run_company_ingestion_agent(
+      agent = all_agents$company_ingestion,
+      market_mapping = market_mapping$result
+    ),
+    description = "Company Ingestion Agent identifies eligible public companies from market mapping"
   ),
 
   tarchetypes::tar_age(

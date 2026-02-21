@@ -103,11 +103,14 @@ extract_structured <- function(raw_response, type_spec, agent_type, scoring_llm)
 #'
 #' **Pass 1 (Research):** Calls the research agent once per segment (5 calls).
 #' Each call uses web search to gather current market data and outputs a plain
-#' text research brief.
+#' text research brief covering TAM, growth drivers, and CAGR estimates.
 #'
-#' **Pass 2 (Synthesis):** Feeds all 6 research briefs into the synthesis agent
+#' **Pass 2 (Synthesis):** Feeds all 5 research briefs into the synthesis agent
 #' (1 call). Outputs structured JSON matching the nested schema. Uses a separate
 #' LLM instance without web search to avoid the streaming bug.
+#'
+#' Company identification is NOT performed here — that is handled by the
+#' Company Ingestion Agent in Stage 3.
 #'
 #' @param research_agent Market research agent from create_market_research_agent()
 #' @param synthesis_agent Market synthesis agent from create_market_synthesis_agent()
@@ -120,7 +123,6 @@ extract_structured <- function(raw_response, type_spec, agent_type, scoring_llm)
 #'     - market_research: Nested list with search_summary, tam_estimate,
 #'       tam_methodology, and sources
 #'     - key_drivers: List of objects with driver, evidence, and source fields
-#'     - representative_companies: List of objects with company, ticker, rationale
 #'     - estimated_cagr: Numeric CAGR percentage (2026-2029), extracted from
 #'       the nested estimated_cagr_2026_2029.value field
 #'     - cagr_derivation: How the CAGR was derived (from estimated_cagr_2026_2029.derivation)
@@ -130,8 +132,8 @@ extract_structured <- function(raw_response, type_spec, agent_type, scoring_llm)
 #'
 #' @details
 #' **Purpose:**
-#' Stage 2 of pipeline. Provides market-level context and initial company universe
-#' that feeds into Company Ingestion Agent.
+#' Stage 2 of pipeline. Provides market-level context (TAM, growth drivers, CAGR)
+#' that feeds into the Company Ingestion Agent for company identification.
 #'
 #' **Process:**
 #' 1. For each of the 5 segments, calls research agent with web search to produce
@@ -182,14 +184,11 @@ brief covering:
 2. **Key Growth Drivers** (2-3): For each driver, provide specific evidence
    (data points, quotes, trends) and the source where you found it.
 
-3. **Representative Companies** (5-15): Publicly traded companies with direct
-   exposure to this segment. The more companies, the better. 
-   Include ticker symbols and a brief rationale for
-   why each company belongs in this segment.
-
-4. **3-Year CAGR Estimate (2026-2029)**: Provide a percentage estimate anchored
+3. **3-Year CAGR Estimate (2026-2029)**: Provide a percentage estimate anchored
    in analyst reports or market research. Cite the source(s) and explain how
    you derived the estimate.
+
+Do NOT identify specific companies — company identification is handled by a separate agent.
 
 Write in detailed prose. Be thorough and cite your sources. Do NOT output JSON.
       "
@@ -248,13 +247,6 @@ Output a JSON array where each element has the following nested structure:
         "source": "Where this evidence comes from"
       }}
     ],
-    "representative_companies": [
-      {{
-        "company": "Company Name",
-        "ticker": "TICKER",
-        "rationale": "Why this company belongs in this segment"
-      }}
-    ],
     "estimated_cagr_2026_2029": {{
       "value": 25.0,
       "derivation": "How this CAGR was estimated",
@@ -264,12 +256,12 @@ Output a JSON array where each element has the following nested structure:
 ]
 ```
 
+Do NOT include company lists — company identification is handled by a separate agent.
+
 Validation rules:
 - CAGR >= 20% implies growth_outlook = "High"
 - CAGR 10-20% implies growth_outlook = "Medium"
 - CAGR < 10% implies growth_outlook = "Low"
-- Each segment must have at least 5 representative companies
-- All companies must be publicly traded (no private companies)
 - Sources must be present for market_research, each key_driver, and CAGR
 - Flag any segment where research data was insufficient
 
@@ -303,10 +295,6 @@ Output ONLY the JSON array. No commentary before or after.
         growth_outlook = purrr::map_chr(segments_list, "growth_outlook"),
         market_research = purrr::map(segments_list, "market_research"),
         key_drivers = purrr::map(segments_list, "key_drivers"),
-        representative_companies = purrr::map(
-          segments_list,
-          "representative_companies"
-        ),
         estimated_cagr = purrr::map_dbl(
           segments_list,
           ~ as.numeric(.x$estimated_cagr_2026_2029$value)
@@ -338,26 +326,77 @@ Output ONLY the JSON array. No commentary before or after.
 
 #' Run Company Ingestion Agent
 #'
+#' @description
+#' Executes the Company Ingestion Agent to identify eligible public companies
+#' from the market mapping output. The agent uses web search to verify company
+#' status, tickers, and exposure levels.
+#'
 #' @param agent Company ingestion agent instance
-#' @param market_mapping Output from market mapping agent
-#' @return Tibble with company universe
+#' @param market_mapping Market mapping result tibble (from run_market_mapping_agent()$result)
+#' @return Tibble with company universe matching downstream schema:
+#'   company_id, company_name, ticker, segment, exposure_rationale,
+#'   exchange, market_cap_tier, ai_exposure_level, status, added_date
 #' @export
 run_company_ingestion_agent <- function(agent, market_mapping) {
+  # Build detailed context from market mapping for each segment
+  segment_details <- paste(
+    purrr::pmap_chr(
+      market_mapping,
+      function(segment_name, growth_outlook, estimated_cagr,
+               market_research, key_drivers, ...) {
+        # Format key drivers
+        drivers_text <- if (is.list(key_drivers)) {
+          paste(
+            purrr::map_chr(key_drivers, function(d) {
+              glue::glue("  - {d$driver}: {d$evidence} (Source: {d$source})")
+            }),
+            collapse = "\n"
+          )
+        } else {
+          "  (No drivers available)"
+        }
+
+        # Format TAM
+        tam_text <- if (is.list(market_research) && !is.null(market_research$tam_estimate)) {
+          market_research$tam_estimate
+        } else {
+          "N/A"
+        }
+
+        glue::glue(
+          "**{segment_name}**
+Growth Outlook: {growth_outlook} | Estimated CAGR (2026-2029): {estimated_cagr}%
+TAM: {tam_text}
+Key Drivers:
+{drivers_text}"
+        )
+      }
+    ),
+    collapse = "\n\n"
+  )
+
   prompt <- glue::glue(
     "
-Based on this market mapping analysis:
+Based on this AI Factory market mapping analysis, identify publicly traded companies
+with meaningful revenue exposure to each segment:
 
-{format_market_mapping_for_prompt(market_mapping)}
+{segment_details}
 
 Build the company universe following your instructions.
 Focus on publicly traded companies with Medium or High AI Factory exposure.
-Target 30-50 companies total.
+Target 30-50 companies total across all segments, ensuring coverage of each segment.
+
+For each company, use web search to verify:
+- Current stock ticker and exchange
+- That the company is still publicly traded
+- Their AI Factory revenue exposure
 
 Provide output as structured JSON array with fields: company_name, ticker, exchange,
 market_cap_tier, segment, ai_exposure_level, exposure_rationale.
   "
   )
 
+  cli::cli_alert_info("Running Company Ingestion Agent to identify eligible companies...")
   response <- agent$invoke(prompt)
 
   # Parse JSON response using helper function
@@ -365,22 +404,32 @@ market_cap_tier, segment, ai_exposure_level, exposure_rationale.
 
   # Check if parsing failed
   if (!is.null(parsed$parse_error)) {
+    warning("Company ingestion JSON parsing failed. Returning raw response.")
     return(tibble::tibble(raw_response = parsed$raw_response))
   }
 
-  # parsed is already a tibble from parse_agent_json_response (simplifyVector = TRUE)
-  # Add default value for exchange if missing
+  # Structure into downstream-compatible tibble
   tryCatch(
     {
-      parsed %>%
+      result <- parsed %>%
+        tibble::as_tibble() %>%
         dplyr::mutate(
+          company_id = dplyr::row_number(),
+          ticker = toupper(ticker),
           exchange = dplyr::if_else(
             is.na(exchange) | exchange == "",
             "NASDAQ",
             exchange
-          )
-        ) %>%
-        tibble::as_tibble()
+          ),
+          status = "active",
+          added_date = Sys.Date()
+        )
+
+      cli::cli_alert_success(
+        "Identified {nrow(result)} companies across {dplyr::n_distinct(result$segment)} segments"
+      )
+
+      result
     },
     error = function(e) {
       warning(glue::glue(

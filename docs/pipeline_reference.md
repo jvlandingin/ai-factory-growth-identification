@@ -11,7 +11,7 @@ Detailed documentation for the 7-stage `targets` pipeline. For code, see [`_targ
 | 3 | `lead_agent` | 1 - Setup | -- | Create LeadAgent orchestrator for cross-validation and agent coordination |
 | 4 | `ai_factory_segments` | 2 - Market Mapping | No | Define 5 AI Factory value chain segments from Stargate reference data with TAM allocations |
 | 5 | `market_mapping` | 2 - Market Mapping | Yes (6 calls) | Per-segment web research (5 calls) then structured synthesis (1 call) into market analysis |
-| 6 | `company_universe_raw` | 3 - Company Universe | No | Extract representative companies from market mapping output |
+| 6 | `company_universe_raw` | 3 - Company Universe | Yes (1 call) | Company Ingestion Agent identifies eligible public companies from market mapping |
 | 7 | `company_universe_enriched` | 3 - Company Universe | No | Fetch 3 years of financial data from FMP API |
 | 8 | `company_universe_backfilled` | 3 - Company Universe | No | Backfill incomplete FMP tickers with Alpha Vantage data |
 | 9 | `company_universe_final` | 3 - Company Universe | No | Filter to companies with complete data and min \$500M market cap |
@@ -62,31 +62,31 @@ Detailed documentation for the 7-stage `targets` pipeline. For code, see [`_targ
 
 The project aims to systematically identify, score, and rank public companies best positioned for superior equity growth over the next 3 years (2026-2029), driven by the global build-out of AI Factories and hyperscale data centers. Market mapping is the foundational analytical step that converts this thesis into actionable inputs:
 
-1.  **Scopes the company universe** -- Representative companies identified per segment feed directly into Stage 3 (Company Ingestion), ensuring the pipeline evaluates companies with genuine AI Factory exposure rather than relying on static, manually-curated lists.
+1.  **Grounds growth forecasts** -- Segment-level CAGR estimates (2026-2029) become inputs to the Growth Forecast Agent in Stage 4. A company's growth score is partly derived from how fast its primary segment is growing, preventing hallucinated growth rates detached from market reality.
 
-2.  **Grounds growth forecasts** -- Segment-level CAGR estimates (2026-2029) become inputs to the Growth Forecast Agent in Stage 4. A company's growth score is partly derived from how fast its primary segment is growing, preventing hallucinated growth rates detached from market reality.
+2.  **Enables segment-relative ranking** -- The final TAFGS ranking is more meaningful when companies are contextualized within their segment. A 20% CAGR in a 35% CAGR segment signals a laggard; the same 20% in a 10% CAGR segment signals outperformance.
 
-3.  **Enables segment-relative ranking** -- The final TAFGS ranking is more meaningful when companies are contextualized within their segment. A 20% CAGR in a 35% CAGR segment signals a laggard; the same 20% in a 10% CAGR segment signals outperformance.
+3.  **Ensures current data** -- The research agent uses Google web search to find current analyst reports and earnings data, so TAM and CAGR estimates are anchored in real market data rather than LLM training cutoff knowledge.
 
-4.  **Ensures current data** -- The research agent uses Google web search to find current analyst reports and earnings data, so TAM and CAGR estimates are anchored in real market data rather than LLM training cutoff knowledge.
+4.  **Feeds Company Ingestion** -- Market-level context (TAM, growth drivers, CAGR per segment) is passed to the Company Ingestion Agent in Stage 3, which uses it to identify eligible public companies. Company identification is NOT performed in this stage.
 
 ### Two-Pass Architecture
 
 Market mapping uses a two-pass architecture (Research + Synthesis) to work around an ellmer streaming bug where `google_tool_web_search()` grounding metadata conflicts with complex structured JSON output, causing `AssistantTurn @json must be <list>, not <NULL>` errors.
 
-**Pass 1 -- Research (6 LLM calls):**
+**Pass 1 -- Research (5 LLM calls):**
 
 -   Market Research Agent called once per AI Factory segment
 
 -   Uses Google web search to gather current analyst reports, earnings data, and industry forecasts - Outputs plain text research briefs (no JSON)
 
--   Each brief covers: TAM with sources, growth drivers with evidence, representative companies with tickers, CAGR estimate with anchor sources
+-   Each brief covers: TAM with sources, growth drivers with evidence, CAGR estimate with anchor sources (company identification is handled separately by the Company Ingestion Agent in Stage 3)
 
 **Pass 2 -- Synthesis (1 LLM call):**
 
 -   Market Synthesis Agent called once with all 5 research briefs
 
--   Structures findings into nested JSON matching the expected schema
+-   Structures findings into nested JSON matching the expected schema (TAM, growth drivers, CAGR — no company lists)
 
 -   Uses its own fresh LLM instance (no web search registered) to avoid the streaming bug - Validates consistency: CAGR \>= 20% implies "High" outlook, 10-20% implies "Medium", \< 10% implies "Low"
 
@@ -104,8 +104,6 @@ Market mapping uses a two-pass architecture (Research + Synthesis) to work aroun
 
     -   `key_drivers`: List of objects with `driver`, `evidence`, `source`
 
-    -   `representative_companies`: List of objects with `company`, `ticker`, `rationale`
-
     -   `estimated_cagr`: Numeric CAGR % (2026-2029)
 
         -   `cagr_derivation`: How the CAGR was derived
@@ -120,13 +118,13 @@ Market mapping uses a two-pass architecture (Research + Synthesis) to work aroun
 
 ## Stage 3: Company Universe
 
-**Purpose:** Extract public companies from market mapping and enrich with financial fundamentals.
+**Purpose:** Identify eligible public companies and enrich with financial fundamentals.
 
 **Targets:** `company_universe_raw`, `company_universe_enriched`, `company_universe_backfilled`, `company_universe_final`
 
-### No LLM
+### Company Ingestion Agent (LLM)
 
-This stage is entirely data-driven. Companies are extracted directly from the market mapping `representative_companies` column (populated by the Market Synthesis Agent in Stage 2), avoiding a redundant LLM call to re-identify the same companies. Financial enrichment uses FMP API with Alpha Vantage as fallback.
+The Company Ingestion Agent receives market mapping context (segment TAM, growth drivers, CAGR estimates) and uses web search to identify 30-50 publicly traded companies with meaningful AI Factory revenue exposure. This separates company identification (LLM-driven, Stage 3) from market analysis (LLM-driven, Stage 2) per the project goal's modular agent design. Financial enrichment uses FMP API with Alpha Vantage as fallback.
 
 ### Data Sources
 
@@ -138,7 +136,7 @@ This stage is entirely data-driven. Companies are extracted directly from the ma
 
 ### Targets Detail
 
-**`company_universe_raw`** -- Extracts representative companies directly from `market_mapping$result` via `extract_companies_from_market_mapping()`. Unnests the `representative_companies` list column. Returns tibble with: `company_id`, `company_name`, `ticker`, `segment`, `exposure_rationale`, `status`.
+**`company_universe_raw`** -- Company Ingestion Agent (`run_company_ingestion_agent()`) receives market mapping context and identifies eligible public companies via web search. Returns tibble with: `company_id`, `company_name`, `ticker`, `segment`, `exposure_rationale`, `exchange`, `market_cap_tier`, `ai_exposure_level`, `status`, `added_date`.
 
 **`company_universe_enriched`** -- Fetches 3 years of financial data from FMP API for each unique ticker: income statement, balance sheet, company profile. Stock prices fetched via tidyquant. Creates financial summaries (operating margin, revenue CAGR, market cap) and flags `data_quality` as "Complete" or "Incomplete". Stores full financial data in nested `financial_data` list column. Error details stored in `$api_errors` (API-level messages) and `$data_errors` (missing data).
 

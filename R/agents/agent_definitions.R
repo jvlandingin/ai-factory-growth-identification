@@ -31,7 +31,6 @@
 #' Plain text research brief covering:
 #' - Market size / TAM estimate with source and methodology
 #' - 2-3 key growth drivers with specific evidence and sources
-#' - 5-10 publicly traded companies with tickers and exposure rationale
 #' - 3-year CAGR estimate (2026-2029) with anchor sources
 #'
 #' **Tools:**
@@ -64,12 +63,9 @@ When given an AI Factory infrastructure segment to research, write a detailed re
    - Specific evidence (a data point, earnings guidance figure, government commitment, etc.)
    - The source of that evidence
 
-3. **Representative Companies** (5-10): Publicly traded companies with direct revenue exposure. For each, include:
-   - Company name and stock ticker
-   - Why they belong in this segment (what product line or revenue stream ties them here)
-   - Only include companies that are currently publicly traded on major exchanges
+3. **3-Year CAGR Estimate (2026-2029)**: Provide a forward CAGR estimate. State explicitly which analyst report(s) or data source(s) anchor your estimate, and how you derived the number.
 
-4. **3-Year CAGR Estimate (2026-2029)**: Provide a forward CAGR estimate. State explicitly which analyst report(s) or data source(s) anchor your estimate, and how you derived the number.
+Do NOT identify specific companies — company identification is handled by a separate agent.
 
 Write in detailed prose, organized clearly under each heading. Be thorough and always cite sources. Do NOT output JSON.",
     llm_object = llm
@@ -105,9 +101,7 @@ Write in detailed prose, organized clearly under each heading. Be thorough and a
 #' **Validation:**
 #' The agent checks for:
 #' - CAGR/growth outlook consistency (High >= 20%, Medium 10-20%, Low < 10%)
-#' - Minimum 5 companies per segment
 #' - Source attribution present for all estimates
-#' - No taken-private or acquired companies
 #'
 #' @export
 create_market_synthesis_agent <- function() {
@@ -141,22 +135,17 @@ Output a JSON array where each element has:
   - evidence (string: specific data point)
   - source (string: where the evidence comes from)
 
-- representative_companies (list of 5-10 objects, each with):
-  - company (string: company name)
-  - ticker (string: stock ticker)
-  - rationale (string: why included — revenue exposure or product line)
-
 - estimated_cagr_2026_2029 (object):
   - value (number: CAGR percentage)
   - derivation (string: how this was arrived at from sources)
   - anchor_sources (list of 1-2 source references)
 
+Do NOT include company lists — company identification is handled by a separate agent.
+
 ## Validation Rules
 
 Before outputting, check:
 - growth_outlook MUST be consistent with CAGR value: High if >= 20%, Medium if 10-20%, Low if < 10%
-- Each segment must have at least 5 representative companies
-- All companies must be currently publicly traded (no acquired/taken-private companies)
 - Every CAGR must have at least 1 anchor source
 - Every key driver must have evidence and a source
 
@@ -218,29 +207,30 @@ Your goal is to build a comprehensive universe of publicly traded companies bene
 
 Your task is to:
 
-1. Review the market mapping output (segment companies)
-2. For each company, assess:
-   - Primary AI Factory segment (Infrastructure/Compute/Networking/Power/Software)
-   - Revenue exposure % to AI infrastructure (Direct/High/Medium/Low)
+1. Review the market mapping context provided (segment TAM, growth drivers, CAGR estimates)
+2. For each AI Factory segment, identify publicly traded companies with direct revenue exposure
+3. For each company, assess:
+   - Primary AI Factory segment (must match one of the 5 segments: Compute / Servers, Networking, Power Infrastructure, Cooling Systems, Engineering & Construction)
+   - Revenue exposure level to AI infrastructure (High/Medium)
    - Stock ticker symbol
    - Exchange (NYSE/NASDAQ/etc)
    - Market cap tier (Mega >$200B, Large $10-200B, Mid $2-10B, Small <$2B)
 
-3. Filter to companies meeting criteria:
+4. Filter to companies meeting criteria:
    - Publicly traded (US exchanges preferred, major international exchanges acceptable)
    - Market cap >$500M
    - At least Medium exposure to AI Factory spend
 
-Output a structured list with:
+Output a structured JSON array with fields:
 - company_name
 - ticker
 - exchange
 - market_cap_tier
-- segment
+- segment (must match one of the 5 canonical segment names exactly)
 - ai_exposure_level (High/Medium)
 - exposure_rationale (1-2 sentences explaining AI Factory revenue linkage)
 
-Aim for 30-50 companies total across all segments.",
+Aim for 30-50 companies total across all segments. Ensure every segment has at least 3 companies.",
     llm_object = llm
   )
 }
@@ -930,64 +920,6 @@ Output: Structured markdown for Quarto template rendering.",
   )
 }
 
-#' Create All Agents
-#'
-#' @description
-#' Convenience function to instantiate all 9 specialized agents simultaneously.
-#' Returns a named list for easy access to individual agents throughout the pipeline.
-#'
-#' @param llm LLM instance from ellmer (created via create_llm())
-#'
-#' @return Named list with 8 mini007 Agent objects:
-#'   - market_research: Market Research Agent (web search, plain text output)
-#'   - market_synthesis: Market Synthesis Agent (own LLM, structured JSON output)
-#'   - moat: Moat Analysis Agent
-#'   - margin: Margin Analysis Agent
-#'   - growth: Growth Forecast Agent
-#'   - risk: Risk Adjustment Agent
-#'   - ranking: Ranking Agent
-#'   - report: Report Generation Agent
-#'
-#' @details
-#' **Purpose:**
-#' Simplifies agent initialization in the targets pipeline. Instead of calling 9
-#' separate create_*_agent() functions, call this once to get all agents.
-#'
-#' **Market Mapping Architecture:**
-#' Market mapping uses a two-pass approach to work around an ellmer streaming bug
-#' where google_tool_web_search() grounding metadata conflicts with complex
-#' structured JSON output:
-#' - market_research: Called once per segment (6 times), uses web search, outputs
-#'   plain text research briefs
-#' - market_synthesis: Called once with all research briefs, outputs structured
-#'   JSON. Creates its own fresh LLM (no web search) to avoid the bug.
-#'
-#' **Usage in Pipeline:**
-#' Typically called in Stage 1 (Setup) of the targets pipeline to create all
-#' agents upfront. The named list is then passed through pipeline stages, with
-#' each stage extracting the relevant agent(s).
-#'
-#' **Note:**
-#' LeadAgent is NOT included in this list - it's created separately via
-#' create_lead_agent() due to its special orchestration role.
-#'
-#' @examples
-#' \dontrun{
-#' llm <- create_llm()
-#' agents <- create_all_agents(llm)
-#' agents$moat  # Access moat agent
-#' }
-#'
-#' @export
-create_all_agents <- function(llm) {
-  list(
-    market_research = create_market_research_agent(llm),
-    market_synthesis = create_market_synthesis_agent(),
-    moat = create_moat_agent(llm),
-    margin = create_margin_agent(llm),
-    growth = create_growth_agent(llm),
-    risk = create_risk_agent(llm),
-    ranking = create_ranking_agent(llm),
-    report = create_report_agent(llm)
-  )
-}
+# Note: create_all_agents() is defined in R/pipeline_helpers.R to avoid duplication.
+# It includes all 9 agents: market_research, market_synthesis, company_ingestion,
+# moat, margin, growth, risk, ranking, report.
