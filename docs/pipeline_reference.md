@@ -126,7 +126,7 @@ This stage is entirely data-driven. Companies are extracted directly from the ma
 ### Data Sources
 
 | Source | Purpose | Rate Limit |
-|--------------------|-----------------------|------------------------------|
+|--------------------|-----------------------|-----------------------------|
 | FMP (Financial Modeling Prep) | Primary: income statement, balance sheet, profile | 250 calls/day (free) |
 | Alpha Vantage | Fallback for tickers with incomplete FMP data | 25 calls/day (free) |
 | tidyquant (Yahoo Finance) | Stock price data for market cap calculation | No strict limit |
@@ -152,7 +152,7 @@ This stage is entirely data-driven. Companies are extracted directly from the ma
 ### Scoring Dimensions
 
 | Agent | Dimension | Scale | What It Measures |
-|-----------------|-----------------|-----------------|---------------------|
+|-----------------|-----------------|-----------------|--------------------|
 | Moat Agent | Competitive moat | 0-5 | Customer Lock-In, Ecosystem Strength, Intangible Assets, Cost & Scale Advantage (Morningstar 5-Source Taxonomy) |
 | Margin Agent | Operating margin | 0-5 | Current margin level + trend (expanding/stable/compressing) |
 | Growth Agent | Revenue growth | CAGR % | 3-year forecast (2026-2029) with base/bull/bear scenarios |
@@ -274,7 +274,7 @@ Output can be rendered into Quarto reports, exported to Excel, or consumed by do
 Economic and financial frameworks used in agent design. Full bibliographic references in [`resources/economics_references/moat_frameworks_reference.md`](../resources/economics_references/moat_frameworks_reference.md).
 
 | Framework | Author | Year | Used In |
-|-----------|--------|------|---------|
+|----------------------|-----------------|-----------------|------------------|
 | Competitive Advantage | Porter | 1985 | Moat Agent: barriers to entry, switching costs, cost leadership |
 | The Five Competitive Forces | Porter | 2008 | Moat Agent: structural industry analysis |
 | Berkshire Hathaway Annual Letters | Buffett | 1986-2007 | Moat Agent: durability test, widening/narrowing moat |
