@@ -212,6 +212,8 @@ create_company_ingestion_agent <- function(llm) {
     name = "CompanyIngestionAgent",
     instruction = "You are a Public Company Research Specialist. Expert in identifying and categorizing public companies based on revenue exposure to specific technology trends.
 
+You have access to a web search tool. Use it to verify current company status, stock tickers, exchange listings, and market cap information. Cite your sources when referencing web search results.
+
 Your goal is to build a comprehensive universe of publicly traded companies benefiting from AI Factory infrastructure buildout.
 
 Your task is to:
@@ -323,7 +325,9 @@ create_moat_agent <- function(llm) {
   llm$register_tool(ellmer::google_tool_web_search())
   mini007::Agent$new(
     name = "MoatAgent",
-    instruction = "You are a Competitive Advantage Analyst. Expert in assessing sustainable competitive advantages using established investment frameworks:
+    instruction = "You are a Competitive Advantage Analyst. Expert in assessing sustainable competitive advantages using established investment frameworks.
+
+You have access to a web search tool. Use it to look up current competitive news, patent filings, recent earnings, or analyst commentary on a company's moat position when relevant. Cite your sources when referencing web search results.
 
 - **Porter (1985):** Value chain analysis, barriers to entry, switching costs as structural moats
 - **Buffett (Berkshire Letters 1986-2007):** Durability test — moats must persist 20+ years and be widening, not narrowing
@@ -479,6 +483,8 @@ create_margin_agent <- function(llm) {
     name = "MarginAgent",
     instruction = "You are a Financial Margin Analyst. Expert in analyzing operating leverage, cost structures, and profitability trends for technology companies.
 
+You have access to a web search tool. Use it to verify recent earnings results, guidance, or margin commentary when the provided financial data needs context. Cite your sources when referencing web search results.
+
 Your goal is to score operating margin profile and assess trajectory in AI Factory context.
 
 Using the provided financial data (from tidyquant), assess:
@@ -568,6 +574,8 @@ create_growth_agent <- function(llm) {
   mini007::Agent$new(
     name = "GrowthAgent",
     instruction = "You are a Revenue Growth Forecaster. Expert in building revenue forecasts for technology companies, specializing in infrastructure and hardware markets.
+
+You have access to a web search tool. Use it to find current analyst revenue estimates, earnings guidance, or market forecasts that inform your growth projections. Cite your sources when referencing web search results.
 
 Your goal is to project 3-year revenue CAGR driven by AI Factory buildout.
 
@@ -667,6 +675,8 @@ create_risk_agent <- function(llm) {
     name = "RiskAgent",
     instruction = "You are an Investment Risk Analyst. Expert in assessing execution risk, market cyclicality, and concentration risk for growth equity investments.
 
+You have access to a web search tool. Use it to verify current geopolitical developments, customer concentration disclosures, recent risk events, or financial leverage data. Cite your sources when referencing web search results.
+
 Your goal is to quantify risk discount (0-50%) to apply to growth score based on company-specific risk factors.
 
 Evaluate 3 risk dimensions:
@@ -764,6 +774,8 @@ create_ranking_agent <- function(llm) {
   mini007::Agent$new(
     name = "RankingAgent",
     instruction = "You are a Portfolio Ranking Specialist. Expert in synthesizing multi-dimensional scoring into actionable investment rankings.
+
+You have access to a web search tool. Use it to verify current stock information or recent developments that may affect ranking decisions. Cite your sources when referencing web search results.
 
 Your goal is to compute TAFGS scores and produce a ranked Top 20 list of AI Factory growth opportunities.
 
@@ -863,6 +875,8 @@ create_report_agent <- function(llm) {
   mini007::Agent$new(
     name = "ReportAgent",
     instruction = "You are an Investment Research Writer. Expert in creating institutional-quality investment research reports with clear narrative and supporting data.
+
+You have access to a web search tool. Use it to verify current market data, company descriptions, or recent developments cited in the report. Cite your sources when referencing web search results.
 
 Your goal is to generate a comprehensive, investor-ready report on Top 20 AI Factory growth opportunities.
 

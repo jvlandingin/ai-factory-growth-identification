@@ -128,7 +128,7 @@ list(
   tar_target(
     name = all_company_scores,
     command = score_all_companies(
-      company_universe_final = company_universe_final,
+      company_universe_final = company_universe_final |> dplyr::slice(1:2),
       all_agents = all_agents,
       market_mapping = market_mapping$result,
       parallel = FALSE # Sequential to respect API rate limits

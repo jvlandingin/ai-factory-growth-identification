@@ -438,20 +438,12 @@ run_growth_agent <- function(
   # Extract historical revenue growth
   growth_data <- extract_growth_data(financials)
 
-  # Build exposure line if available
-  exposure_line <- if (!is.null(company_info$ai_exposure_level)) {
-    glue::glue("**AI Exposure:** {company_info$ai_exposure_level}")
-  } else {
-    ""
-  }
-
   prompt <- glue::glue(
     "
 Forecast 3-year revenue growth (2026-2029) for:
 
 **Company:** {company_name}
 **Segment:** {company_info$segment}
-{exposure_line}
 
 **Historical Performance:**
 - 3Y Historical CAGR: {growth_data$historical_cagr}%

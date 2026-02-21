@@ -28,6 +28,9 @@ all_agents$market_research$list_tools()
 all_agents$market_research$llm_object$get_tools()
 all_agents$growth$llm_object$get_tools()
 
+names(all_agents)
+
+
 # Experiment web search --------------------------------------------------
 tar_load(gemini_llm)
 
@@ -48,3 +51,9 @@ gemini_llm_clone_mini <-
 gemini_llm_clone_mini$invoke(
   "get news about Prince Andrew's arrest. Provide URLs."
 )
+
+
+# check scores -----------------------------------------------------------
+
+all_company_scores |>
+  select(scoring_status)
