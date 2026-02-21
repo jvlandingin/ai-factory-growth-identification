@@ -385,6 +385,110 @@ fetch_multiple_financials <- function(
   results
 }
 
+#' Extract Moat-Relevant Financial Signals
+#'
+#' Extracts financial metrics that serve as evidence for moat dimensions:
+#' gross margin (pricing power / intangible assets proxy), R&D intensity
+#' (intangible asset investment proxy), and gross margin trend (moat widening).
+#' These are separate from operating margin used by MarginAgent — gross margin
+#' is a cleaner signal of structural pricing power before SG&A noise.
+#'
+#' FMP income statement provides grossProfitRatio and
+#' researchAndDevelopmentExpenses natively.
+#'
+#' @param financials Output from fetch_company_financials()
+#' @return List with moat-relevant financial signals:
+#'   - gross_margin_pct: Current gross profit margin (%) — pricing power proxy
+#'   - gross_margin_prior_pct: Prior year gross margin (%) for trend
+#'   - gross_margin_trend: Expanding/Stable/Compressing (>200bps threshold)
+#'   - rd_pct_revenue: R&D as % of revenue — intangible asset investment proxy
+#'   - revenue_cagr_3y: Already computed but included for completeness
+#' @export
+extract_moat_signals <- function(financials) {
+  default <- list(
+    gross_margin_pct = NA_real_,
+    gross_margin_prior_pct = NA_real_,
+    gross_margin_trend = "Unknown",
+    rd_pct_revenue = NA_real_
+  )
+
+  if (is.null(financials$income_statement) || nrow(financials$income_statement) == 0) {
+    return(default)
+  }
+
+  tryCatch(
+    {
+      is_data <- financials$income_statement
+
+      # --- Gross Margin ---
+      # FMP provides grossProfitRatio (0-1 scale) or we can compute from
+      # grossProfit / revenue
+      gross_margin_pct <- NA_real_
+      gross_margin_prior_pct <- NA_real_
+
+      if ("grossProfitRatio" %in% names(is_data) && !is.na(is_data$grossProfitRatio[1])) {
+        gross_margin_pct <- round(as.numeric(is_data$grossProfitRatio[1]) * 100, 2)
+        if (nrow(is_data) >= 2 && !is.na(is_data$grossProfitRatio[2])) {
+          gross_margin_prior_pct <- round(as.numeric(is_data$grossProfitRatio[2]) * 100, 2)
+        }
+      } else if (
+        all(c("grossProfit", "revenue") %in% names(is_data)) &&
+        !is.na(is_data$revenue[1]) && is_data$revenue[1] > 0
+      ) {
+        gross_margin_pct <- round((is_data$grossProfit[1] / is_data$revenue[1]) * 100, 2)
+        if (nrow(is_data) >= 2 && !is.na(is_data$revenue[2]) && is_data$revenue[2] > 0) {
+          gross_margin_prior_pct <- round((is_data$grossProfit[2] / is_data$revenue[2]) * 100, 2)
+        }
+      }
+
+      # Gross margin trend (>200bps threshold — lower than operating margin
+      # because gross margin is more stable)
+      gross_margin_trend <- "Unknown"
+      if (!is.na(gross_margin_pct) && !is.na(gross_margin_prior_pct)) {
+        gm_change_bps <- (gross_margin_pct - gross_margin_prior_pct) * 100
+        gross_margin_trend <- dplyr::case_when(
+          gm_change_bps > 200 ~ "Expanding",
+          gm_change_bps < -200 ~ "Compressing",
+          TRUE ~ "Stable"
+        )
+      }
+
+      # --- R&D Intensity ---
+      rd_pct_revenue <- NA_real_
+      rd_col <- intersect(
+        c("researchAndDevelopmentExpenses", "researchAndDevelopment", "rdExpenses"),
+        names(is_data)
+      )[1]
+
+      if (
+        !is.na(rd_col) &&
+        !is.na(is_data[[rd_col]][1]) &&
+        !is.na(is_data$revenue[1]) &&
+        is_data$revenue[1] > 0
+      ) {
+        rd_pct_revenue <- round(
+          (abs(as.numeric(is_data[[rd_col]][1])) / is_data$revenue[1]) * 100,
+          2
+        )
+      }
+
+      list(
+        gross_margin_pct = gross_margin_pct,
+        gross_margin_prior_pct = gross_margin_prior_pct,
+        gross_margin_trend = gross_margin_trend,
+        rd_pct_revenue = rd_pct_revenue
+      )
+    },
+    error = function(e) {
+      warning(glue::glue(
+        "Failed to extract moat signals for {financials$ticker}: {e$message}"
+      ))
+      default
+    }
+  )
+}
+
+
 #' Create Financial Summary for Company
 #'
 #' @param financials Output from fetch_company_financials()

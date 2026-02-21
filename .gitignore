@@ -8,3 +8,5 @@
 archive/
 
 _targets/
+
+*.pdf

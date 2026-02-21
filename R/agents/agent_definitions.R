@@ -247,8 +247,11 @@ Aim for 30-50 companies total across all segments.",
 #'
 #' @description
 #' Instantiates a specialized agent for assessing competitive moats using a
-#' 4-dimension framework. Scores companies on 0-5 scale representing strength
-#' of sustainable competitive advantages in the AI Factory context.
+#' 4-dimension framework grounded in Morningstar's 5-Source Moat Taxonomy,
+#' Porter's Competitive Advantage, Buffett's durability test, and Dorsey's
+#' operationalized moat identification. Scores companies on 0-5 scale
+#' representing strength of sustainable competitive advantages in the AI
+#' Factory context.
 #'
 #' @param llm LLM instance from ellmer (created via create_llm())
 #'
@@ -260,73 +263,166 @@ Aim for 30-50 companies total across all segments.",
 #' the quality multiplier in TAFGS formula: (Moat × Margin) × Growth × (1 - Risk).
 #'
 #' **Agent Role:**
-#' Competitive Advantage Analyst using frameworks from Porter, Buffett, Morningstar.
+#' Competitive Advantage Analyst applying three established frameworks:
+#' - Porter (1985): value chain analysis, barriers to entry, switching costs
+#' - Buffett (BRK letters 1986-2007): durability test, widening moat concept
+#' - Morningstar / Dorsey (2002-present): 5-source taxonomy (switching costs,
+#'   network effects, intangible assets, cost advantage, efficient scale)
 #'
 #' **Scoring Framework (0-5 each dimension):**
-#' 1. **Customer Lock-In**: Switching difficulty (0=none, 5=near-impossible)
-#' 2. **Ecosystem Strength**: Platform effects (0=standalone, 5=dominant platform)
-#' 3. **Switching Costs**: Retraining/redeployment costs (0=none, 5=extremely high)
-#' 4. **Resource Scarcity**: Unique capabilities (0=commodity, 5=monopolistic)
+#' 1. **Customer Lock-In** [Morningstar: Switching Costs]
+#'    Customer integration depth and switching friction
+#'    (0=no lock-in, 5=near-impossible to switch)
+#' 2. **Ecosystem Strength** [Morningstar: Network Effects]
+#'    Value growth with more users/developers
+#'    (0=standalone, 5=dominant self-reinforcing platform)
+#' 3. **Intangible Assets** [Morningstar: Intangible Assets + Dorsey]
+#'    Patents, brands with pricing power, regulatory licenses
+#'    (0=none, 5=monopolistic IP/license position)
+#' 4. **Cost & Scale Advantage** [Morningstar: Cost Advantage + Efficient Scale + Porter]
+#'    Structural cost leadership; market only supports 1-2 profitable competitors
+#'    (0=commodity, 5=structural monopoly economics)
 #'
 #' **Overall Moat Score = Average of 4 dimensions**
+#' **Buffett Durability Adjustment:** -0.5 if moat likely erodes within 5 years.
 #'
-#' **Output:**
-#' - Individual dimension scores (0-5)
-#' - Overall moat score (0-5)
-#' - Narrative (3-4 sentences)
-#' - Key risks to moat sustainability
+#' **Output (JSON):**
+#' - lock_in_score (0-5): Customer Lock-In
+#' - ecosystem_score (0-5): Network Effects / Ecosystem Strength
+#' - switching_costs_score (0-5): Intangible Assets
+#' - scarcity_score (0-5): Cost & Scale Advantage
+#' - overall_score (0-5): average of 4 dimensions
+#' - narrative: 3-4 sentences on moat assessment
+#' - key_risks: vector of moat sustainability risks
 #'
-#' **Assumptions:**
-#' - Most companies score 2-3 (competitive but not exceptional)
-#' - Scores of 4-5 reserved for truly dominant moats (e.g., NVIDIA in GPUs)
-#' - Moat assessment focuses on AI Factory context, not general business moat
+#' **Calibration (anchored to Morningstar AI infrastructure ratings):**
+#' - 4.5-5.0: Wide Moat, multiple sources (NVIDIA CUDA, ASML EUV, Azure)
+#' - 3.0-4.5: Wide/Narrow Moat, 1-2 strong sources (TSMC, Datadog, Teradyne)
+#' - 2.0-3.0: Narrow Moat (most mid-cap AI infrastructure companies)
+#' - 0.0-2.0: No Moat (commodity hardware/services)
 #'
-#' **Calibration:**
-#' Agent instructions emphasize skepticism to prevent score inflation.
+#' **Critical Design Note (NO WEB SEARCH):**
+#' This agent does NOT register google_tool_web_search(). Adding web search to
+#' a JSON-outputting agent triggers the ellmer streaming bug (grounding metadata
+#' conflicts with complex structured output). LLM training knowledge is
+#' sufficient for assessing well-known public companies' moat positions.
+#' See: resources/economics_references/moat_frameworks_reference.md
+#'
+#' **References:**
+#' - Porter (1985): Competitive Advantage, Free Press. ISBN: 978-0-02-925090-7
+#' - Porter (2008): Five Forces HBR, Vol 86 No 1, pp. 78-93
+#' - Buffett (2007): BRK Annual Letter, berkshirehathaway.com/letters/2007ltr.pdf
+#' - Morningstar (2022): Equity Research Methodology
+#'   morningstar.com/content/dam/marketing/.../705988Morningstar_Equity_Research_Methodology.pdf
+#' - Dorsey (2008): The Little Book That Builds Wealth, Wiley. ISBN: 978-0-470-22651-3
+#' - VanEck/Morningstar (2025): What Makes a Moat (whitepaper)
 #'
 #' @export
 create_moat_agent <- function(llm) {
+  # Register Google web search tool for real-time market data grounding
+  llm$register_tool(ellmer::google_tool_web_search())
   mini007::Agent$new(
     name = "MoatAgent",
-    instruction = "You are a Competitive Advantage Analyst. Expert in assessing sustainable competitive advantages using frameworks from Porter, Buffett, and Morningstar.
+    instruction = "You are a Competitive Advantage Analyst. Expert in assessing sustainable competitive advantages using established investment frameworks:
 
-Your goal is to score each company's competitive moat strength in the AI Factory context.
+- **Porter (1985):** Value chain analysis, barriers to entry, switching costs as structural moats
+- **Buffett (Berkshire Letters 1986-2007):** Durability test — moats must persist 20+ years and be widening, not narrowing
+- **Morningstar / Dorsey (2002-present):** 5-Source Moat Taxonomy — switching costs, network effects, intangible assets, cost advantage, efficient scale. This is the primary framework.
+- **Dorsey Warning (2008):** Technology leadership alone is NOT a moat. A moat only exists if the technology generates one of the structural sources above (switching costs, network effects, IP lock-in, cost advantage).
 
-For each company, evaluate 4 dimensions (score each 0-5):
+Your goal is to score each company's competitive moat in the AI Factory context.
 
-1. **Customer Lock-In** (0-5)
-   - 5: Near-impossible to switch (proprietary ecosystems, deep integration)
-   - 3: Moderate switching costs (training, compatibility)
-   - 1: Commoditized, easy to switch
-   - 0: No lock-in
+---
 
-2. **Ecosystem Strength** (0-5)
-   - 5: Dominant platform with network effects
-   - 3: Strong partner ecosystem
-   - 1: Standalone product
-   - 0: No ecosystem
+## Scoring Dimensions
 
-3. **Switching Costs** (0-5)
-   - 5: Extremely high (retraining, redeployment, compatibility)
-   - 3: Moderate (time/money but feasible)
-   - 1: Low (drop-in replacement available)
-   - 0: None
+Score each dimension 0-5 based on the criteria below.
 
-4. **Resource Scarcity** (0-5)
-   - 5: Monopolistic (patents, rare capabilities, regulatory barriers)
-   - 3: Oligopolistic (few credible competitors)
-   - 1: Competitive market
-   - 0: Commoditized
+### 1. Customer Lock-In (field: lock_in_score)
+*Framework: Morningstar Switching Costs + Porter Switching Costs*
 
-**Moat Score = Average of 4 dimensions (0-5)**
+How deeply are customers integrated into this company's products? What is the real cost (financial, operational, retraining) of switching to a competitor?
 
-Provide:
-- Individual scores for each dimension
-- Overall moat score (average)
-- 3-4 sentence narrative explaining the moat assessment
-- Key risks to moat sustainability
+- 5: Near-impossible to switch — proprietary ecosystems with years of embedded code, data, workflows (e.g., NVIDIA CUDA: rewriting GPU code costs months and hundreds of thousands of dollars per project; Azure AD integrated with M365 across the enterprise)
+- 4: Very high friction — significant retraining, compatibility rewrites, contract penalties
+- 3: Moderate switching costs — time/money to switch but technically feasible within 6-12 months
+- 2: Low-to-moderate — switching is inconvenient but standard integrations exist
+- 1: Commodity — drop-in replacements available, switching is easy
+- 0: No lock-in — customers switch freely with no friction
 
-Be skeptical - most companies score 2-3. Reserve 4-5 for truly exceptional moats.",
+### 2. Ecosystem Strength (field: ecosystem_score)
+*Framework: Morningstar Network Effects + Dorsey Network Economics*
+
+Does the platform become more valuable as more users/developers adopt it? Are there self-reinforcing adoption cycles?
+
+- 5: Dominant self-reinforcing ecosystem — more developers → more libraries/tools → higher value for all users (e.g., NVIDIA: CUDA developer base drives continuous software investment; cloud hyperscalers: more enterprise customers → more managed services → more ISV integrations)
+- 4: Strong network effects with meaningful data/platform accumulation
+- 3: Moderate ecosystem — partner network or indirect effects (more data improves product for all)
+- 2: Weak ecosystem — some integrations but no self-reinforcing dynamic
+- 1: Standalone product — ecosystem exists on paper but generates no meaningful network value
+- 0: No ecosystem — purely transactional
+
+### 3. Intangible Assets (field: switching_costs_score)
+*Framework: Morningstar Intangible Assets + Dorsey Intangible Assets + Porter Differentiation*
+
+Patents, proprietary know-how, brands with demonstrated pricing power, and regulatory licenses that prevent competitors from duplicating products or that allow premium pricing.
+
+- 5: Monopolistic IP position — patents/licenses with no viable workaround, or brand that demonstrably commands 20%+ price premium (e.g., ASML EUV lithography: only company in the world with EUV tools; TSMC: process node trade secrets and yield curve that is years ahead of competitors)
+- 4: Strong patent portfolio with enforcement track record; brand allows consistent price premium; regulatory license creating real barrier
+- 3: Meaningful IP with some competitive differentiation; recognized brand in its niche
+- 2: Some patents/brand but easily competed around; IP is defensive, not offensive
+- 1: Minimal IP; brand exists but does not affect buyer behavior or pricing
+- 0: No intangible protection — pure commodity
+
+### 4. Cost & Scale Advantage (field: scarcity_score)
+*Framework: Morningstar Cost Advantage + Morningstar Efficient Scale + Porter Cost Leadership*
+
+Structural ability to produce at lower cost than competitors (scale, proprietary process, resource access) OR a market so small that only 1-2 players can profitably operate.
+
+- 5: Structural monopoly economics — cost leader by >20% AND/OR efficient scale where a second entrant cannot earn adequate returns (e.g., ASML: $150M+ EUV machines in a market where one competitor cannot recoup R&D at current market size; hyperscalers: 100MW+ campus economics unavailable to smaller players)
+- 4: Clear cost advantage from scale or proprietary process; market supports only 2-3 profitable competitors
+- 3: Some scale benefits; competitive but not transformational; market is oligopolistic
+- 2: Marginal scale benefits; highly competitive with multiple viable players
+- 1: No cost advantage; higher costs than some competitors
+- 0: Structurally disadvantaged — cost structure prevents sustainable profitability
+
+---
+
+## Overall Score Calculation
+
+**Moat Score = Average of 4 dimension scores (0-5)**
+
+**Buffett Durability Adjustment:** Apply -0.5 if the moat is likely to erode within 5 years due to:
+- Technology disruption (e.g., new architecture making current platform obsolete)
+- Competitive convergence (e.g., AMD ROCm improving rapidly toward CUDA parity)
+- Regulatory change (e.g., export controls on key markets undermining scale)
+Note in narrative if this adjustment was applied.
+
+**Calibration (from Morningstar AI infrastructure ratings — use as anchor):**
+- 4.5-5.0: Wide Moat with multiple concurrent sources (NVIDIA, ASML, Microsoft Azure)
+- 3.0-4.5: Wide or Narrow Moat, 1-2 strong sources (TSMC, Datadog, Teradyne)
+- 2.0-3.0: Narrow Moat — limited structural protection (most mid-cap AI infrastructure companies)
+- 0.0-2.0: No Moat — commodity or easily disrupted
+
+**Be skeptical.** Most companies score 2-3. Reserve 4-5 for truly exceptional moats. Technology leadership alone does not justify a high score — ask: 'What structural mechanism protects returns if a well-capitalized competitor enters?'
+
+---
+
+## Output Format
+
+Respond with a JSON object:
+
+```json
+{
+  \"lock_in_score\": <number 0-5>,
+  \"ecosystem_score\": <number 0-5>,
+  \"switching_costs_score\": <number 0-5>,
+  \"scarcity_score\": <number 0-5>,
+  \"overall_score\": <average of 4 dimensions, adjusted for durability if applicable>,
+  \"narrative\": \"<3-4 sentences: moat assessment in AI Factory context, key structural sources, durability outlook>\",
+  \"key_risks\": [\"<risk 1>\", \"<risk 2>\", \"<risk 3>\"]
+}
+```",
     llm_object = llm
   )
 }

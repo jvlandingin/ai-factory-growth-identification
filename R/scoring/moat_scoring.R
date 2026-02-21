@@ -46,18 +46,27 @@ format_moat_context <- function(company_info) {
 #' Parse Moat Score from Agent Response
 #'
 #' Extracts moat score analysis from MoatAgent JSON response.
-#' MoatAgent scores 4 dimensions: lock-in, ecosystem, switching costs, scarcity.
+#' MoatAgent scores 4 dimensions grounded in Morningstar's 5-Source Moat
+#' Taxonomy (Porter 1985, Buffett 1986-2007, Morningstar/Dorsey 2002-present).
+#' See resources/economics_references/moat_frameworks_reference.md for full
+#' framework documentation.
 #' Handles JSON embedded in markdown code blocks.
 #'
 #' @param agent_response Character string containing agent's JSON response
 #' @return List with fields:
-#'   - lock_in_score: Numeric (0-5) customer lock-in strength
-#'   - ecosystem_score: Numeric (0-5) ecosystem network effects
-#'   - switching_costs_score: Numeric (0-5) customer switching costs
-#'   - scarcity_score: Numeric (0-5) supply/talent scarcity
-#'   - overall_score: Numeric (0-5) average of 4 dimensions
-#'   - narrative: Character analysis text
-#'   - key_risks: Character vector of moat risks
+#'   - lock_in_score: Numeric (0-5) Customer Lock-In
+#'     [Morningstar: Switching Costs] — integration depth and switching friction
+#'   - ecosystem_score: Numeric (0-5) Ecosystem Strength
+#'     [Morningstar: Network Effects] — value growth with user/developer adoption
+#'   - switching_costs_score: Numeric (0-5) Intangible Assets
+#'     [Morningstar: Intangible Assets + Dorsey] — patents, brands, regulatory licenses
+#'   - scarcity_score: Numeric (0-5) Cost & Scale Advantage
+#'     [Morningstar: Cost Advantage + Efficient Scale + Porter] — structural cost
+#'     leadership; market only supports 1-2 profitable competitors
+#'   - overall_score: Numeric (0-5) average of 4 dimensions (with optional
+#'     Buffett durability adjustment of -0.5)
+#'   - narrative: Character analysis text (3-4 sentences, AI Factory context)
+#'   - key_risks: Character vector of moat sustainability risks
 #'   - parse_success: Logical indicating successful parsing
 #' @export
 parse_moat_score <- function(agent_response) {
@@ -199,12 +208,13 @@ validate_moat_score <- function(moat_result) {
 #' Calculate Moat Score from Dimensions
 #'
 #' Calculates overall moat score as average of 4 dimension scores.
+#' Dimensions are grounded in Morningstar's 5-Source Moat Taxonomy.
 #' Helper function for validation and testing.
 #'
-#' @param lock_in Numeric (0-5) customer lock-in score
-#' @param ecosystem Numeric (0-5) ecosystem network effects score
-#' @param switching_costs Numeric (0-5) customer switching costs score
-#' @param scarcity Numeric (0-5) supply/talent scarcity score
+#' @param lock_in Numeric (0-5) Customer Lock-In [Morningstar: Switching Costs]
+#' @param ecosystem Numeric (0-5) Ecosystem Strength [Morningstar: Network Effects]
+#' @param switching_costs Numeric (0-5) Intangible Assets [Morningstar: Intangible Assets]
+#' @param scarcity Numeric (0-5) Cost & Scale Advantage [Morningstar: Cost Advantage + Efficient Scale]
 #' @return Numeric overall moat score (0-5)
 #' @export
 #' @examples

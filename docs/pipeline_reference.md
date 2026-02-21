@@ -41,7 +41,7 @@ Detailed documentation for the 7-stage `targets` pipeline. For code, see [`_targ
 
 **`gemini_llm`** -- Creates a Google Gemini LLM instance via `ellmer::chat_google_gemini()`. Requires `GOOGLE_API_KEY` environment variable. Configuration (model, temperature, max_tokens) centralized in `create_llm_config()` in `R/data/data_sources.R`.
 
-**`all_agents`** -- Instantiates all 9 specialized agents via `create_all_agents(llm)`. Returns a named list. Note: Market Research agent registers `google_tool_web_search()` on the shared LLM; Market Synthesis agent creates its own fresh LLM instance to avoid the shared mutation issue.
+**`all_agents`** -- Instantiates all 9 specialized agents via `create_all_agents(llm)`. Returns a named list. All agents share the same `llm` R6 object and therefore all have `google_tool_web_search()` registered (R6 reference semantics: `llm$register_tool()` mutates in place). Market Synthesis agent creates its own fresh LLM instance because it requires complex structured JSON output, which conflicts with web search grounding metadata in the streaming layer.
 
 **`lead_agent`** -- Creates the LeadAgent orchestrator via `create_lead_agent()`. Coordinates cross-validation in Stage 5. Not included in the `all_agents` list due to its special orchestration role.
 
@@ -126,7 +126,7 @@ This stage is entirely data-driven. Companies are extracted directly from the ma
 ### Data Sources
 
 | Source | Purpose | Rate Limit |
-|--------|---------|------------|
+|--------------------|-----------------------|------------------------------|
 | FMP (Financial Modeling Prep) | Primary: income statement, balance sheet, profile | 250 calls/day (free) |
 | Alpha Vantage | Fallback for tickers with incomplete FMP data | 25 calls/day (free) |
 | tidyquant (Yahoo Finance) | Stock price data for market cap calculation | No strict limit |
@@ -152,15 +152,15 @@ This stage is entirely data-driven. Companies are extracted directly from the ma
 ### Scoring Dimensions
 
 | Agent | Dimension | Scale | What It Measures |
-|-----------------|-----------------|-----------------|----------------------|
-| Moat Agent | Competitive moat | 0-5 | Customer lock-in, ecosystem strength, switching costs, resource scarcity |
+|-----------------|-----------------|-----------------|---------------------|
+| Moat Agent | Competitive moat | 0-5 | Customer Lock-In, Ecosystem Strength, Intangible Assets, Cost & Scale Advantage (Morningstar 5-Source Taxonomy) |
 | Margin Agent | Operating margin | 0-5 | Current margin level + trend (expanding/stable/compressing) |
 | Growth Agent | Revenue growth | CAGR % | 3-year forecast (2026-2029) with base/bull/bear scenarios |
 | Risk Agent | Risk discount | 0-50% | Execution risk, cyclicality risk, concentration risk |
 
 ### Why LLM? (All 4 agents)
 
--   **Moat Agent:** Requires qualitative assessment of competitive dynamics, ecosystem effects, and switching costs that vary by business model
+-   **Moat Agent:** Applies Porter (1985), Buffett durability test (BRK letters 1986-2007), and Morningstar/Dorsey 5-Source Taxonomy to score 4 dimensions: Customer Lock-In, Ecosystem Strength, Intangible Assets, Cost & Scale Advantage. Uses gross margin and R&D% as quantitative signals alongside qualitative moat assessment. Buffett −0.5 durability adjustment applied if moat likely erodes within 5 years. See `resources/economics_references/moat_frameworks_reference.md`
 -   **Margin Agent:** Interprets margin trends in context (e.g., temporary compression for growth investment vs. structural pressure)
 -   **Growth Agent:** Synthesizes multiple inputs (historical performance, segment dynamics, company positioning, product cycles) into coherent forecast
 -   **Risk Agent:** Evaluates nuanced risk factors (execution track record, customer concentration risk, technology disruption threats) that require judgment beyond simple rules
@@ -174,7 +174,7 @@ This stage is entirely data-driven. Companies are extracted directly from the ma
 
 ### Targets Detail
 
-**`all_company_scores`** -- Tibble with one row per company and list columns containing full agent outputs (scores + narratives). Columns include: `company_name`, `ticker`, `primary_segment`, `moat_score` (list), `margin_score` (list), `growth_forecast` (list), `risk_discount` (list), `scoring_status`.
+**`all_company_scores`** -- Tibble with one row per company and list columns containing full agent outputs (scores + narratives). Columns include: `company_name`, `ticker`, `primary_segment`, `moat_score` (list), `margin_score` (list), `growth_forecast` (list), `risk_discount` (list), `scoring_status`. For the Moat Agent, `run_moat_agent()` calls `extract_moat_signals()` on the company's `financial_data` to extract gross margin %, gross margin trend (Expanding/Stable/Compressing, ±200bps), and R&D % of revenue — these are passed to the agent as quantitative context alongside qualitative moat assessment.
 
 ------------------------------------------------------------------------
 
@@ -230,7 +230,7 @@ When `rescore_on_flag` is enabled: checkpoint flags inconsistency --\> `rescore_
 TAFGS = (Moat Score x Margin Score) x Growth CAGR x (1 - Risk Discount)
 ```
 
--   **Moat Score (0-5):** Average of lock-in, ecosystem, switching costs, scarcity
+-   **Moat Score (0-5):** Average of Customer Lock-In, Ecosystem Strength, Intangible Assets, Cost & Scale Advantage. Optional Buffett durability adjustment: −0.5 if moat likely erodes within 5 years
 -   **Margin Score (0-5):** 40%+ --\> 5, 30-40% --\> 4, 20-30% --\> 3, 10-20% --\> 2, \<10% --\> 1
 -   **Growth CAGR:** 3-year forecast % (base case from Growth Agent)
 -   **Risk Discount (0-50%):** Sum of execution + cyclicality + concentration risk
@@ -266,3 +266,17 @@ Report consolidation is purely structural. Optional future enhancement: LLM-powe
 **`final_report`** -- R list containing: - `top_20`: TAFGS summary table - `anomalies`: Anomaly report - `market_mapping`: Market mapping result tibble - `research_conversation`: Market Research Agent conversation history - `synthesis_conversation`: Market Synthesis Agent conversation history - `universe_summary`: Company universe statistics - `report_date`: Date of report generation - `generated_at`: Timestamp
 
 Output can be rendered into Quarto reports, exported to Excel, or consumed by downstream applications.
+
+------------------------------------------------------------------------
+
+## Reference Documents
+
+Economic and financial frameworks used in agent design. Full bibliographic references in [`resources/economics_references/moat_frameworks_reference.md`](../resources/economics_references/moat_frameworks_reference.md).
+
+| Framework | Author | Year | Used In |
+|-----------|--------|------|---------|
+| Competitive Advantage | Porter | 1985 | Moat Agent: barriers to entry, switching costs, cost leadership |
+| The Five Competitive Forces | Porter | 2008 | Moat Agent: structural industry analysis |
+| Berkshire Hathaway Annual Letters | Buffett | 1986-2007 | Moat Agent: durability test, widening/narrowing moat |
+| Morningstar Equity Research Methodology | Morningstar | 2022 | Moat Agent: 5-Source Taxonomy (primary framework) |
+| The Little Book That Builds Wealth | Dorsey | 2008 | Moat Agent: operationalized moat identification; pseudo-moat warning |

@@ -97,12 +97,11 @@ list(
   tar_target(
     name = company_universe_enriched,
     command = enrich_universe_with_financials(
-      universe = company_universe_raw |>
-        dplyr::filter(ticker %in% c("AVGO", "NVDA")),
+      universe = company_universe_raw,
       years = 3,
       parallel = FALSE
-    )
-    # cue = tar_cue(mode = "never")
+    ),
+    cue = tar_cue(mode = "never")
   ),
 
   tar_target(
@@ -110,8 +109,8 @@ list(
     command = backfill_with_alpha_vantage(
       enriched_universe = company_universe_enriched,
       years = 3
-    )
-    # cue = tar_cue(mode = "never")
+    ),
+    cue = tar_cue(mode = "never")
   ),
 
   tar_target(

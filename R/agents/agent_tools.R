@@ -300,33 +300,77 @@ market_cap_tier, segment, ai_exposure_level, exposure_rationale.
 
 #' Run Moat Agent for Single Company
 #'
-#' @param agent Moat agent instance
-#' @param company_name Company name
-#' @param company_info Company information (segment, exposure rationale)
-#' @return List with moat scores and narrative
+#' Invokes MoatAgent with enriched context: company identity, segment exposure,
+#' and moat-relevant financial signals extracted from FMP data.
+#'
+#' Financial signals provided:
+#' - Gross margin % + trend: pricing power proxy for intangible assets /
+#'   cost advantage dimensions (>50% signals structural pricing power)
+#' - R&D % of revenue: intangible asset investment intensity (>15% = active IP moat)
+#' - Revenue CAGR (3Y): evidence the moat is generating returns (durability)
+#' - Market cap tier: contextualizes scale for Cost & Scale Advantage dimension
+#'
+#' Patent counts and customer concentration are not available in FMP.
+#' LLM training knowledge covers IP portfolios for major public companies.
+#'
+#' @param agent Moat agent instance (MoatAgent)
+#' @param company_name Company name string
+#' @param company_info Single company_row from company_universe_final. Must
+#'   contain: ticker, segment, exposure_rationale, market_cap_tier,
+#'   market_cap_billions, revenue_cagr_3y, revenue_trend, financial_data.
+#' @return List with parsed moat scores (from parse_agent_json_response)
 #' @export
 run_moat_agent <- function(agent, company_name, company_info) {
+  # Extract moat-relevant financial signals from raw FMP data
+  financials <- company_info$financial_data[[1]]
+  moat_signals <- if (!is.null(financials)) {
+    extract_moat_signals(financials)
+  } else {
+    list(
+      gross_margin_pct = NA_real_,
+      gross_margin_trend = "Unknown",
+      rd_pct_revenue = NA_real_
+    )
+  }
+
+  # Format values for prompt — show "N/A" for missing
+  fmt_pct <- function(x) if (is.null(x) || is.na(x)) "N/A" else paste0(round(x, 1), "%")
+  fmt_val <- function(x) if (is.null(x) || is.na(x)) "Unknown" else as.character(x)
+
   prompt <- glue::glue(
     "
 Analyze the competitive moat for:
 
-**Company:** {company_name}
-**Segment:** {company_info$segment}
-**AI Factory Exposure:** {company_info$exposure_rationale}
+**Company:** {company_name} ({fmt_val(company_info$ticker)})
+**AI Factory Segment:** {fmt_val(company_info$segment)}
+**Market Cap Tier:** {fmt_val(company_info$market_cap_tier)} (~${round(company_info$market_cap_billions, 0)}B)
+**AI Factory Exposure:** {fmt_val(company_info$exposure_rationale)}
 
-Score the 4 moat dimensions (0-5 each):
-1. Customer Lock-In
-2. Ecosystem Strength
-3. Switching Costs
-4. Resource Scarcity
+## Financial Moat Signals (FMP financial statements)
 
+Use these as quantitative evidence to ground your dimension scores:
+
+| Signal | Value | Moat Relevance |
+|---|---|---|
+| Gross Margin % | {fmt_pct(moat_signals$gross_margin_pct)} | Pricing power — >50% signals intangible asset or cost advantage moat |
+| Gross Margin Trend | {fmt_val(moat_signals$gross_margin_trend)} | Expanding = moat strengthening; Compressing = moat erosion |
+| R&D % of Revenue | {fmt_pct(moat_signals$rd_pct_revenue)} | Intangible asset investment — >15% indicates active IP moat building |
+| Revenue CAGR (3Y) | {fmt_pct(company_info$revenue_cagr_3y)} | Moat evidence — consistent above-market growth supports durability |
+| Revenue Trend | {fmt_val(company_info$revenue_trend)} | Accelerating = moat strengthening; Decelerating = potential erosion |
+
+Patent data and customer concentration are not available in structured form.
+Use your knowledge of {company_name}'s business and the financial signals above.
+
+## Instructions
+
+Score the 4 moat dimensions (0-5 each) per your system instructions.
 Provide your analysis as JSON with fields:
-- lock_in_score (0-5)
-- ecosystem_score (0-5)
-- switching_costs_score (0-5)
-- scarcity_score (0-5)
-- overall_score (average of 4)
-- narrative (3-4 sentences)
+- lock_in_score (0-5): Customer Lock-In / Switching Costs
+- ecosystem_score (0-5): Network Effects / Ecosystem Strength
+- switching_costs_score (0-5): Intangible Assets
+- scarcity_score (0-5): Cost & Scale Advantage
+- overall_score (average of 4; apply -0.5 durability adjustment if moat likely erodes within 5 years)
+- narrative (3-4 sentences referencing the financial signals above where relevant)
 - key_risks (list of 2-3 risks)
   "
   )
