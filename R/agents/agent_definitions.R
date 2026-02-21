@@ -87,7 +87,7 @@ Write in detailed prose, organized clearly under each heading. Be thorough and a
 #'
 #' @details
 #' **Purpose:**
-#' Second pass of Stage 2 (Market Mapping). Called once with all 6 segment
+#' Second pass of Stage 2 (Market Mapping). Called once with all 5 segment
 #' research briefs to produce a single structured JSON output. Uses its own
 #' fresh LLM instance without web search to avoid the ellmer streaming bug.
 #'

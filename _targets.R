@@ -62,15 +62,21 @@ list(
     description = "Create LeadAgent orchestrator for cross-validation and agent coordination"
   ),
 
+  tar_target(
+    name = scoring_llm,
+    command = create_scoring_llm(),
+    description = "Clean LLM (no web search, 32K tokens) for structured output extraction"
+  ),
+
   # === STAGE 2: MARKET MAPPING (Two-Pass: Research + Synthesis) ===
   # Decompose AI Factory ecosystem into 6 segments, research each via web
-  # search, then synthesize into structured JSON. 7 LLM calls total.
+  # search, then synthesize into structured JSON. 6 LLM calls total (5 research + 1 synthesis).
   # Scopes company universe, grounds growth forecasts, ensures current data.
 
   tar_target(
     name = ai_factory_segments,
     command = get_ai_factory_segments(),
-    description = "Define 6 core AI Factory value chain segments (NVIDIA taxonomy) with TAM allocations"
+    description = "Define 5 AI Factory value chain segments from Stargate reference data with TAM allocations"
   ),
 
   # We cue this to not run temporarily since it's slightly expensive
@@ -81,8 +87,8 @@ list(
       synthesis_agent = all_agents$market_synthesis,
       segments = ai_factory_segments
     ),
-    description = "Per-segment web research (6 calls) then structured synthesis (1 call) into market analysis",
-    cue = tar_cue(mode = "never")
+    description = "Per-segment web research (5 calls) then structured synthesis (1 call) into market analysis",
+    # cue = tar_cue(mode = "never")
   ),
 
   # === STAGE 3: COMPANY UNIVERSE ===
@@ -124,16 +130,63 @@ list(
   ),
 
   # === STAGE 4: SCORING ===
-  # 4 LLM agents per company: Moat (0-5), Margin (0-5), Growth (CAGR %),
-  # Risk (0-50% discount). Sequential to respect API rate limits.
+  # 4 independent targets — one per scoring agent. Each can be re-run
+  # independently if it fails, without re-running the others.
+  # Uses two-pass architecture: agent$invoke() (web search) then chat_structured()
+
+  tar_target(
+    name = moat_scores,
+    command = score_all_moat(
+      company_universe_final = company_universe_final,
+      moat_agent = all_agents$moat,
+      market_mapping = market_mapping$result,
+      scoring_llm = scoring_llm
+    ),
+    description = "Moat scoring (0-5) for all companies via MoatAgent"
+  ),
+
+  tar_target(
+    name = margin_scores,
+    command = score_all_margin(
+      company_universe_final = company_universe_final,
+      margin_agent = all_agents$margin,
+      market_mapping = market_mapping$result,
+      scoring_llm = scoring_llm
+    ),
+    description = "Margin scoring (0-5) for all companies via MarginAgent"
+  ),
+
+  tar_target(
+    name = growth_scores,
+    command = score_all_growth(
+      company_universe_final = company_universe_final,
+      growth_agent = all_agents$growth,
+      market_mapping = market_mapping$result,
+      scoring_llm = scoring_llm
+    ),
+    description = "Growth CAGR forecasting for all companies via GrowthAgent"
+  ),
+
+  tar_target(
+    name = risk_scores,
+    command = score_all_risk(
+      company_universe_final = company_universe_final,
+      risk_agent = all_agents$risk,
+      market_mapping = market_mapping$result,
+      scoring_llm = scoring_llm
+    ),
+    description = "Risk discount (0-50%) for all companies via RiskAgent"
+  ),
+
   tar_target(
     name = all_company_scores,
-    command = score_all_companies(
-      company_universe_final = company_universe_final |> dplyr::slice(1:2),
-      all_agents = all_agents,
-      market_mapping = market_mapping$result,
-      parallel = FALSE # Sequential to respect API rate limits
-    )
+    command = merge_all_scores(
+      moat_scores = moat_scores,
+      margin_scores = margin_scores,
+      growth_scores = growth_scores,
+      risk_scores = risk_scores
+    ),
+    description = "Merge 4 scoring dimensions into unified company scores"
   ),
 
   # === STAGE 5: CROSS-VALIDATION ===

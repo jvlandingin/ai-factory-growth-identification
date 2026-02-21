@@ -1,5 +1,98 @@
 # Agent Execution Wrappers
 # Convenience functions to run agents and parse outputs
+#
+# Scoring agents use a two-pass architecture:
+# Pass 1: agent$invoke() with web search for grounded research
+# Pass 2: chat_structured() on a clean LLM to extract structured JSON
+# This avoids the ellmer streaming bug with web search + structured output.
+
+# --- Structured Output Type Specs ---
+
+#' @noRd
+moat_type_spec <- function() {
+  ellmer::type_object(
+    "Moat scoring output",
+    lock_in_score = ellmer::type_number("AI Factory Architectural Lock-In score 0-5"),
+    ecosystem_score = ellmer::type_number("AI Factory Ecosystem Dominance score 0-5"),
+    switching_costs_score = ellmer::type_number("AI Factory IP & Standards Influence score 0-5"),
+    scarcity_score = ellmer::type_number("AI Factory Supply Chain Bottleneck Position score 0-5"),
+    overall_score = ellmer::type_number("Average of 4 dimensions, with optional -0.5 durability adjustment"),
+    narrative = ellmer::type_string("3-4 sentences on moat in AI Factory context"),
+    key_risks = ellmer::type_array(ellmer::type_string(), "2-3 risks to AI Factory moat position")
+  )
+}
+
+#' @noRd
+margin_type_spec <- function() {
+  ellmer::type_object(
+    "Margin scoring output",
+    current_margin_pct = ellmer::type_number("Current operating margin percentage"),
+    yoy_change_bps = ellmer::type_number("Year-over-year margin change in basis points"),
+    margin_score = ellmer::type_number("Margin score 0-5"),
+    trend_assessment = ellmer::type_string("One of: Expanding, Stable, Compressing"),
+    narrative = ellmer::type_string("2-3 sentences on margin drivers and AI Factory attribution")
+  )
+}
+
+#' @noRd
+growth_type_spec <- function() {
+  ellmer::type_object(
+    "Growth forecast output",
+    historical_cagr = ellmer::type_number("Historical 3Y revenue CAGR"),
+    ai_exposure_pct = ellmer::type_number("Estimated AI exposure percentage 0-100"),
+    base_cagr = ellmer::type_number("Base case 3Y CAGR forecast"),
+    bull_cagr = ellmer::type_number("Bull case CAGR"),
+    bear_cagr = ellmer::type_number("Bear case CAGR"),
+    narrative = ellmer::type_string("3-4 sentences on growth outlook"),
+    key_risks = ellmer::type_array(ellmer::type_string(), "2-3 growth risks")
+  )
+}
+
+#' @noRd
+risk_type_spec <- function() {
+  ellmer::type_object(
+    "Risk discount output",
+    execution_risk_pct = ellmer::type_number("Execution risk percentage 0-20"),
+    cyclicality_risk_pct = ellmer::type_number("Cyclicality risk percentage 0-15"),
+    concentration_risk_pct = ellmer::type_number("Concentration risk percentage 0-15"),
+    total_discount = ellmer::type_number("Total risk discount percentage 0-50"),
+    narrative = ellmer::type_string("3-4 sentences on key risk concerns"),
+    mitigating_factors = ellmer::type_array(ellmer::type_string(), "Risk mitigating factors")
+  )
+}
+
+#' Extract Structured Data from Agent Response
+#'
+#' Uses ellmer chat_structured() to reliably extract structured JSON from
+#' a raw agent response. Falls back to parse_agent_json_response() on error.
+#'
+#' @param raw_response Character string from agent$invoke()
+#' @param type_spec ellmer type specification
+#' @param agent_type Character label for error messages
+#' @param scoring_llm ellmer chat object for structured extraction
+#' @return Parsed list matching the type spec
+#' @noRd
+extract_structured <- function(raw_response, type_spec, agent_type, scoring_llm) {
+  tryCatch(
+    {
+      scoring_llm$chat_structured(
+        glue::glue(
+          "Extract the structured data from the following agent analysis. ",
+          "Return ONLY the fields specified in the schema. ",
+          "If a value is ambiguous, use your best judgment from the text.\n\n",
+          "---\n{raw_response}"
+        ),
+        type = type_spec
+      )
+    },
+    error = function(e) {
+      warning(glue::glue(
+        "Structured extraction failed for {agent_type}, falling back to JSON parse: {e$message}"
+      ))
+      parse_agent_json_response(raw_response, agent_type)
+    }
+  )
+}
 
 #' Run Market Mapping Agent (Two-Pass: Research + Synthesis)
 #'
@@ -8,7 +101,7 @@
 #' streaming bug where google_tool_web_search() grounding metadata conflicts with
 #' complex structured JSON output.
 #'
-#' **Pass 1 (Research):** Calls the research agent once per segment (6 calls).
+#' **Pass 1 (Research):** Calls the research agent once per segment (5 calls).
 #' Each call uses web search to gather current market data and outputs a plain
 #' text research brief.
 #'
@@ -32,7 +125,7 @@
 #'       the nested estimated_cagr_2026_2029.value field
 #'     - cagr_derivation: How the CAGR was derived (from estimated_cagr_2026_2029.derivation)
 #'     - cagr_sources: Anchor sources for the CAGR estimate
-#'   - `research_conversation`: Research agent conversation history (all 6 segment calls)
+#'   - `research_conversation`: Research agent conversation history (all 5 segment calls)
 #'   - `synthesis_conversation`: Synthesis agent conversation history
 #'
 #' @details
@@ -41,9 +134,9 @@
 #' that feeds into Company Ingestion Agent.
 #'
 #' **Process:**
-#' 1. For each of the 6 segments, calls research agent with web search to produce
+#' 1. For each of the 5 segments, calls research agent with web search to produce
 #'    a detailed prose brief (TAM, drivers, companies, CAGR)
-#' 2. Combines all 6 briefs into a single synthesis prompt
+#' 2. Combines all 5 briefs into a single synthesis prompt
 #' 3. Synthesis agent structures findings into nested JSON
 #' 4. Parses JSON into structured tibble
 #'
@@ -320,7 +413,7 @@ market_cap_tier, segment, ai_exposure_level, exposure_rationale.
 #'   market_cap_billions, revenue_cagr_3y, revenue_trend, financial_data.
 #' @return List with parsed moat scores (from parse_agent_json_response)
 #' @export
-run_moat_agent <- function(agent, company_name, company_info) {
+run_moat_agent <- function(agent, company_name, company_info, scoring_llm = NULL) {
   # Extract moat-relevant financial signals from raw FMP data
   financials <- company_info$financial_data[[1]]
   moat_signals <- if (!is.null(financials)) {
@@ -379,7 +472,11 @@ Provide your analysis as JSON with fields:
 
   response <- agent$invoke(prompt)
 
-  parse_agent_json_response(response, "moat")
+  if (!is.null(scoring_llm)) {
+    extract_structured(response, moat_type_spec(), "moat", scoring_llm)
+  } else {
+    parse_agent_json_response(response, "moat")
+  }
 }
 
 #' Run Margin Agent for Single Company
@@ -389,7 +486,7 @@ Provide your analysis as JSON with fields:
 #' @param financials Financial data from tidyquant
 #' @return List with margin score and analysis
 #' @export
-run_margin_agent <- function(agent, company_name, financials) {
+run_margin_agent <- function(agent, company_name, financials, scoring_llm = NULL) {
   # Extract operating margin from financials
   margin_data <- extract_margin_data(financials)
 
@@ -418,7 +515,11 @@ Provide your analysis as JSON with fields:
 
   response <- agent$invoke(prompt)
 
-  parse_agent_json_response(response, "margin")
+  if (!is.null(scoring_llm)) {
+    extract_structured(response, margin_type_spec(), "margin", scoring_llm)
+  } else {
+    parse_agent_json_response(response, "margin")
+  }
 }
 
 #' Run Growth Agent for Single Company
@@ -435,7 +536,8 @@ run_growth_agent <- function(
   company_name,
   company_info,
   financials,
-  segment_growth
+  segment_growth,
+  scoring_llm = NULL
 ) {
   # Extract historical revenue growth
   growth_data <- extract_growth_data(financials)
@@ -469,7 +571,11 @@ Provide your analysis as JSON with fields:
 
   response <- agent$invoke(prompt)
 
-  parse_agent_json_response(response, "growth")
+  if (!is.null(scoring_llm)) {
+    extract_structured(response, growth_type_spec(), "growth", scoring_llm)
+  } else {
+    parse_agent_json_response(response, "growth")
+  }
 }
 
 #' Run Risk Agent for Single Company
@@ -480,7 +586,7 @@ Provide your analysis as JSON with fields:
 #' @param financials Financial data
 #' @return List with risk discount
 #' @export
-run_risk_agent <- function(agent, company_name, company_info, financials) {
+run_risk_agent <- function(agent, company_name, company_info, financials, scoring_llm = NULL) {
   prompt <- glue::glue(
     "
 Assess risk factors for:
@@ -515,7 +621,11 @@ Provide your analysis as JSON with fields:
 
   response <- agent$invoke(prompt)
 
-  parse_agent_json_response(response, "risk")
+  if (!is.null(scoring_llm)) {
+    extract_structured(response, risk_type_spec(), "risk", scoring_llm)
+  } else {
+    parse_agent_json_response(response, "risk")
+  }
 }
 
 #' Parse Agent JSON Response

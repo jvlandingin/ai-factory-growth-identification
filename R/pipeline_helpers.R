@@ -3,32 +3,24 @@
 
 #' Normalize Segment Names
 #'
-#' Handles variations in segment naming (e.g., "Compute" vs "Compute Hardware").
-#' Maps all variations to canonical segment names.
+#' Maps segment name variations to the 5 canonical segment names aligned with
+#' the Stargate reference data and project goal.
 #'
-#' @param segment_name Character string with segment name (any variation)
-#'
-#' @return Character string with normalized segment name
+#' @param segment_name Character string or vector with segment name(s)
+#' @return Character string/vector with normalized segment name(s)
 #'
 #' @details
-#' **Purpose:**
-#' The pipeline uses segment names in multiple places:
-#' - MarketMappingAgent output (full names like "Compute Hardware")
-#' - CompanyIngestionAgent output (short names like "Compute")
-#' - Manual data entry (various formats)
-#'
-#' This function normalizes all variations to match market_mapping segment_name field.
-#'
-#' **Segment Mappings:**
-#' - Infrastructure → Infrastructure
-#' - Compute/Compute Hardware/GPU/Processors → Compute Hardware
-#' - Networking/Network → Networking
-#' - Power/Cooling/Power & Cooling → Power & Cooling
-#' - Software/AI Software/ML Software → Software
+#' **Canonical Segments (from Stargate reference):**
+#' - "Compute / Servers" ← compute, gpu, processor, chip, server, accelerat, asic, tpu
+#' - "Networking" ← network, ethernet, nvlink, infiniband, interconnect, optical
+#' - "Power Infrastructure" ← power, ups, generator, turbine, switchgear, pdu, electrical
+#' - "Cooling Systems" ← cooling, thermal, hvac, chiller, crah, liquid.cool, immersion
+#' - "Engineering & Construction" ← construction, engineering, facilit, infrastructure, data.center
 #'
 #' @examples
-#' normalize_segment_name("Compute")  # Returns "Compute Hardware"
-#' normalize_segment_name("Power")    # Returns "Power & Cooling"
+#' normalize_segment_name("Compute")           # "Compute / Servers"
+#' normalize_segment_name("Power & Cooling")   # "Power Infrastructure"
+#' normalize_segment_name("Networking & Interconnects")  # "Networking"
 #'
 #' @keywords internal
 normalize_segment_name <- function(segment_name) {
@@ -37,7 +29,7 @@ normalize_segment_name <- function(segment_name) {
     return(NA_character_)
   }
 
-  # Vectorized: handle NA values element-wise
+  # Vectorized: handle empty input
   if (length(segment_name) == 0) {
     return(character(0))
   }
@@ -51,23 +43,20 @@ normalize_segment_name <- function(segment_name) {
     # Handle NA first
     is.na(segment_name) ~ NA_character_,
 
-    # Accelerated Computing (formerly "Compute Hardware")
-    grepl("compute|gpu|processor|chip|semiconductor|accelerat|asic|tpu|server", segment_lower, ignore.case = TRUE) ~ "Accelerated Computing",
+    # Compute / Servers
+    grepl("compute|gpu|processor|chip|semiconductor|accelerat|asic|tpu|server", segment_lower, ignore.case = TRUE) ~ "Compute / Servers",
 
-    # Networking & Interconnects
-    grepl("network|ethernet|nvlink|infiniband|interconnect", segment_lower, ignore.case = TRUE) ~ "Networking & Interconnects",
+    # Networking (match before "infrastructure" to avoid false positives)
+    grepl("network|ethernet|nvlink|infiniband|interconnect|optical", segment_lower, ignore.case = TRUE) ~ "Networking",
 
-    # AI-Optimized Storage
-    grepl("storage|file.?system|data.?lake|nvme", segment_lower, ignore.case = TRUE) ~ "AI-Optimized Storage",
+    # Cooling Systems (match before "power" to separate power & cooling)
+    grepl("cool|thermal|hvac|chiller|crah|immersion", segment_lower, ignore.case = TRUE) ~ "Cooling Systems",
 
-    # Power & Cooling Systems
-    grepl("power|cooling|thermal|hvac|electrical|liquid.?cool", segment_lower, ignore.case = TRUE) ~ "Power & Cooling Systems",
+    # Power Infrastructure
+    grepl("power|ups|generator|turbine|switchgear|pdu|busway|electrical|transformer", segment_lower, ignore.case = TRUE) ~ "Power Infrastructure",
 
-    # Infrastructure & Facilities
-    grepl("infrastructure|facilit|construction|data.?center|real.?estate", segment_lower, ignore.case = TRUE) ~ "Infrastructure & Facilities",
-
-    # AI Software & Platforms
-    grepl("software|platform|mlops|orchestrat|cuda|tensorrt", segment_lower, ignore.case = TRUE) ~ "AI Software & Platforms",
+    # Engineering & Construction
+    grepl("construction|engineering|facilit|infrastructure|data.?center|real.?estate|commissioning", segment_lower, ignore.case = TRUE) ~ "Engineering & Construction",
 
     # Default: return original (with trimmed whitespace)
     TRUE ~ trimws(segment_name)
@@ -492,6 +481,310 @@ Scoring complete!
   }
 
   return(all_scores)
+}
+
+
+# === Per-Agent Scoring Functions ===
+# These allow splitting scoring into separate targets so that a failure in one
+# agent (e.g., risk) doesn't force re-running all 4 agents for all companies.
+
+#' Extract Segment CAGR from Market Mapping
+#' @noRd
+get_segment_cagr <- function(segment, market_mapping) {
+  normalized_segment <- normalize_segment_name(segment)
+  cagr <- market_mapping %>%
+    dplyr::mutate(normalized_name = normalize_segment_name(segment_name)) %>%
+    dplyr::filter(normalized_name == normalized_segment) %>%
+    dplyr::pull(estimated_cagr) %>%
+    dplyr::first()
+
+  if (is.na(cagr) || length(cagr) == 0) {
+    warning(glue::glue("No segment CAGR found for '{segment}'. Using default 20%."))
+    cagr <- 20
+  }
+  cagr
+}
+
+#' Score All Companies — Moat Dimension Only
+#'
+#' @param company_universe_final Tibble from Stage 3
+#' @param moat_agent Moat agent instance
+#' @param market_mapping Market mapping output (unused but kept for consistent interface)
+#' @param scoring_llm LLM for structured extraction (from create_scoring_llm())
+#' @return Tibble with company_name, ticker, segment, moat_score (list column), moat_status
+#' @export
+score_all_moat <- function(company_universe_final, moat_agent, market_mapping, scoring_llm) {
+  n <- nrow(company_universe_final)
+  message(glue::glue("Scoring moat for {n} companies..."))
+
+  purrr::map_dfr(seq_len(n), function(i) {
+    company_row <- company_universe_final[i, ]
+    company_name <- company_row$company_name
+    message(glue::glue("  Moat [{i}/{n}]: {company_name}"))
+
+    result <- tryCatch(
+      {
+        run_moat_agent(
+          agent = moat_agent,
+          company_name = company_name,
+          company_info = company_row,
+          scoring_llm = scoring_llm
+        )
+      },
+      error = function(e) {
+        warning(glue::glue("Moat scoring failed for {company_name}: {e$message}"))
+        list(overall_score = NA, narrative = "Scoring failed", error = e$message)
+      }
+    )
+
+    Sys.sleep(2)
+
+    tibble::tibble(
+      company_name = company_name,
+      ticker = company_row$ticker,
+      segment = company_row$segment,
+      moat_score = list(result),
+      moat_status = if (is.na(result$overall_score %||% NA)) "failed" else "success"
+    )
+  })
+}
+
+#' Score All Companies — Margin Dimension Only
+#'
+#' @param company_universe_final Tibble from Stage 3
+#' @param margin_agent Margin agent instance
+#' @param market_mapping Market mapping output (unused)
+#' @param scoring_llm LLM for structured extraction
+#' @return Tibble with company_name, ticker, segment, margin_score (list column), margin_status
+#' @export
+score_all_margin <- function(company_universe_final, margin_agent, market_mapping, scoring_llm) {
+  n <- nrow(company_universe_final)
+  message(glue::glue("Scoring margin for {n} companies..."))
+
+  purrr::map_dfr(seq_len(n), function(i) {
+    company_row <- company_universe_final[i, ]
+    company_name <- company_row$company_name
+    message(glue::glue("  Margin [{i}/{n}]: {company_name}"))
+
+    result <- tryCatch(
+      {
+        # Build margin prompt inline (richer than run_margin_agent)
+        margin_data <- list(
+          current_margin = company_row$operating_margin_pct,
+          yoy_change_bps = company_row$margin_yoy_change_bps,
+          trend = company_row$margin_trend
+        )
+
+        prompt <- glue::glue(
+          "
+Analyze operating margins for:
+
+**Company:** {company_name}
+**AI Factory Segment:** {company_row$segment}
+**AI Factory Exposure:** {company_row$exposure_rationale}
+
+**Financial Data:**
+- Current Operating Margin: {margin_data$current_margin}%
+- YoY Margin Change: {margin_data$yoy_change_bps} bps
+- 3-Year Margin Trend: {margin_data$trend}
+
+Apply the margin scoring scale (0-5) from your instructions.
+Consider margin trend adjustments (+/- 0.5).
+In your narrative, assess whether margin strength is driven by AI Factory demand (pricing power, supply scarcity, AI mix shift) or unrelated factors.
+
+Provide your analysis as JSON with fields:
+- current_margin_pct (number)
+- yoy_change_bps (number)
+- margin_score (0-5)
+- trend_assessment (Expanding/Stable/Compressing)
+- narrative (2-3 sentences on margin drivers and AI Factory attribution)
+          "
+        )
+
+        response <- margin_agent$invoke(prompt)
+        extract_structured(response, margin_type_spec(), "margin", scoring_llm)
+      },
+      error = function(e) {
+        warning(glue::glue("Margin scoring failed for {company_name}: {e$message}"))
+        list(margin_score = NA, narrative = "Scoring failed", error = e$message)
+      }
+    )
+
+    Sys.sleep(2)
+
+    tibble::tibble(
+      company_name = company_name,
+      ticker = company_row$ticker,
+      segment = company_row$segment,
+      margin_score = list(result),
+      margin_status = if (is.na(result$margin_score %||% NA)) "failed" else "success"
+    )
+  })
+}
+
+#' Score All Companies — Growth Dimension Only
+#'
+#' @param company_universe_final Tibble from Stage 3
+#' @param growth_agent Growth agent instance
+#' @param market_mapping Market mapping output (for segment CAGR lookup)
+#' @param scoring_llm LLM for structured extraction
+#' @return Tibble with company_name, ticker, segment, growth_forecast (list column), growth_status
+#' @export
+score_all_growth <- function(company_universe_final, growth_agent, market_mapping, scoring_llm) {
+  n <- nrow(company_universe_final)
+  message(glue::glue("Scoring growth for {n} companies..."))
+
+  purrr::map_dfr(seq_len(n), function(i) {
+    company_row <- company_universe_final[i, ]
+    company_name <- company_row$company_name
+    message(glue::glue("  Growth [{i}/{n}]: {company_name}"))
+
+    segment_cagr <- get_segment_cagr(company_row$segment, market_mapping)
+
+    result <- tryCatch(
+      {
+        run_growth_agent(
+          agent = growth_agent,
+          company_name = company_name,
+          company_info = company_row,
+          financials = company_row$financial_data[[1]],
+          segment_growth = segment_cagr,
+          scoring_llm = scoring_llm
+        )
+      },
+      error = function(e) {
+        warning(glue::glue("Growth scoring failed for {company_name}: {e$message}"))
+        list(base_cagr = NA, narrative = "Scoring failed", error = e$message)
+      }
+    )
+
+    Sys.sleep(2)
+
+    tibble::tibble(
+      company_name = company_name,
+      ticker = company_row$ticker,
+      segment = company_row$segment,
+      growth_forecast = list(result),
+      growth_status = if (is.na(result$base_cagr %||% NA)) "failed" else "success"
+    )
+  })
+}
+
+#' Score All Companies — Risk Dimension Only
+#'
+#' @param company_universe_final Tibble from Stage 3
+#' @param risk_agent Risk agent instance
+#' @param market_mapping Market mapping output (unused)
+#' @param scoring_llm LLM for structured extraction
+#' @return Tibble with company_name, ticker, segment, risk_discount (list column), risk_status
+#' @export
+score_all_risk <- function(company_universe_final, risk_agent, market_mapping, scoring_llm) {
+  n <- nrow(company_universe_final)
+  message(glue::glue("Scoring risk for {n} companies..."))
+
+  purrr::map_dfr(seq_len(n), function(i) {
+    company_row <- company_universe_final[i, ]
+    company_name <- company_row$company_name
+    message(glue::glue("  Risk [{i}/{n}]: {company_name}"))
+
+    result <- tryCatch(
+      {
+        run_risk_agent(
+          agent = risk_agent,
+          company_name = company_name,
+          company_info = company_row,
+          financials = company_row$financial_data[[1]],
+          scoring_llm = scoring_llm
+        )
+      },
+      error = function(e) {
+        warning(glue::glue("Risk scoring failed for {company_name}: {e$message}"))
+        list(total_discount = NA, narrative = "Scoring failed", error = e$message)
+      }
+    )
+
+    Sys.sleep(2)
+
+    tibble::tibble(
+      company_name = company_name,
+      ticker = company_row$ticker,
+      segment = company_row$segment,
+      risk_discount = list(result),
+      risk_status = if (is.na(result$total_discount %||% NA)) "failed" else "success"
+    )
+  })
+}
+
+#' Merge All Scoring Dimensions
+#'
+#' Joins the 4 per-agent scoring tibbles into the combined format matching
+#' the original all_company_scores output.
+#'
+#' @param moat_scores Tibble from score_all_moat()
+#' @param margin_scores Tibble from score_all_margin()
+#' @param growth_scores Tibble from score_all_growth()
+#' @param risk_scores Tibble from score_all_risk()
+#' @return Tibble matching original all_company_scores format
+#' @export
+merge_all_scores <- function(moat_scores, margin_scores, growth_scores, risk_scores) {
+  join_keys <- c("company_name", "ticker", "segment")
+
+  merged <- moat_scores %>%
+    dplyr::select(company_name, ticker, segment, moat_score, moat_status) %>%
+    dplyr::left_join(
+      margin_scores %>% dplyr::select(company_name, ticker, margin_score, margin_status),
+      by = c("company_name", "ticker")
+    ) %>%
+    dplyr::left_join(
+      growth_scores %>% dplyr::select(company_name, ticker, growth_forecast, growth_status),
+      by = c("company_name", "ticker")
+    ) %>%
+    dplyr::left_join(
+      risk_scores %>% dplyr::select(company_name, ticker, risk_discount, risk_status),
+      by = c("company_name", "ticker")
+    )
+
+  # Compute scoring_status from per-dimension statuses
+  merged <- merged %>%
+    dplyr::rowwise() %>%
+    dplyr::mutate(
+      scoring_status = {
+        statuses <- c(moat_status, margin_status, growth_status, risk_status)
+        n_failed <- sum(statuses == "failed")
+        if (n_failed == 0) "success"
+        else if (n_failed == 4) "failed"
+        else "partial"
+      },
+      scoring_errors = list({
+        errs <- list()
+        if (moat_status == "failed") errs$moat <- "Moat scoring failed"
+        if (margin_status == "failed") errs$margin <- "Margin scoring failed"
+        if (growth_status == "failed") errs$growth <- "Growth scoring failed"
+        if (risk_status == "failed") errs$risk <- "Risk scoring failed"
+        errs
+      })
+    ) %>%
+    dplyr::ungroup() %>%
+    dplyr::select(
+      company_name, ticker, segment,
+      moat_score, margin_score, growth_forecast, risk_discount,
+      scoring_status, scoring_errors
+    )
+
+  # Summary
+  n <- nrow(merged)
+  n_success <- sum(merged$scoring_status == "success")
+  n_partial <- sum(merged$scoring_status == "partial")
+  n_failed <- sum(merged$scoring_status == "failed")
+
+  message(glue::glue("
+Scoring complete!
+- Success: {n_success}/{n}
+- Partial: {n_partial}/{n}
+- Failed: {n_failed}/{n}
+  "))
+
+  merged
 }
 
 

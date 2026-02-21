@@ -83,81 +83,88 @@ create_llm <- function(system_prompt = "") {
   )
 }
 
+#' Create Scoring LLM Instance
+#'
+#' @description
+#' Creates an LLM instance with higher max_tokens (32768) for scoring agents.
+#' Used for the structured output extraction pass to prevent truncated JSON.
+#'
+#' @param system_prompt Character string with system prompt
+#' @return ellmer chat_google object with higher token limit
+#' @export
+create_scoring_llm <- function(system_prompt = "") {
+  api_key <- Sys.getenv("GOOGLE_API_KEY")
+  if (api_key == "") {
+    stop("GOOGLE_API_KEY environment variable not set.")
+  }
+
+  config <- create_llm_config()
+
+  ellmer::chat_google_gemini(
+    system_prompt = system_prompt,
+    model = config$model,
+    params = list(
+      temperature = config$temperature,
+      max_tokens = 32768
+    )
+  )
+}
+
 #' Define AI Factory Value Chain Segments
 #'
 #' @description
-#' Returns the 6 core segments of the AI Factory value chain with descriptions,
-#' spend categories, and estimated TAM (Total Addressable Market) allocation.
-#' This segmentation guides market mapping and company categorization.
+#' Returns the 5 core segments of the AI Factory value chain, aligned with the
+#' project goal (docs/project_goal.md) and derived from Stargate reference data.
 #'
-#' Segment definitions are aligned with the NVIDIA Enterprise AI Factory
-#' architecture and informed by McKinsey's AI infrastructure cost breakdown.
-#'
-#' @return Tibble with 6 rows (one per segment) and columns:
-#'   - segment_id: Unique identifier (1-6)
+#' @return Tibble with 5 rows (one per segment) and columns:
+#'   - segment_id: Unique identifier (1-5)
 #'   - segment_name: Descriptive segment name
-#'   - description: Detailed explanation of what's included in the segment
-#'   - spend_category: CapEx vs OpEx classification
-#'   - estimated_tam_share: Percentage of total AI Factory infrastructure spend
+#'   - description: Equipment and subsystems included in the segment
+#'   - spend_category: CapEx classification
+#'   - stargate_cost_millions: Cost in the Stargate reference build ($M)
+#'   - estimated_tam_share: Share of total AI Factory spend (from Stargate data)
 #'
 #' @details
-#' **Purpose:**
-#' Provides the foundational market structure for the entire analysis. All
-#' companies are classified into one of these 6 segments, and segment-level
-#' growth estimates inform company growth forecasts.
+#' **Segments (from Stargate reference, total $68.4B):**
+#' 1. Compute / Servers (71.2%) - GPUs, AI servers ($48,750M)
+#' 2. Networking (12.3%) - Ethernet, InfiniBand, optical ($8,385M)
+#' 3. Power Infrastructure (9.7%) - Generators, turbines, UPS, PDUs, switchgear ($6,630M)
+#' 4. Cooling Systems (3.1%) - Cooling towers, CRAHs, chillers ($2,145M)
+#' 5. Engineering & Construction (3.7%) - Construction, engineering ($2,535M)
 #'
-#' **Segments:**
-#' 1. Accelerated Computing (50% TAM) - GPUs, CPUs, DPUs, custom ASICs, AI servers
-#' 2. Networking & Interconnects (15% TAM) - NVLink, InfiniBand, Spectrum-X Ethernet, optical interconnects
-#' 3. AI-Optimized Storage (8% TAM) - High-performance storage for training data, checkpointing
-#' 4. Power & Cooling Systems (12% TAM) - Liquid cooling, power distribution, electrical infrastructure
-#' 5. Infrastructure & Facilities (10% TAM) - Data center construction, site development, rack design
-#' 6. AI Software & Platforms (5% TAM) - Orchestration (Run:ai), MLOps, CUDA/TensorRT, NIM/NeMo
-#'
-#' **TAM share sources:**
-#' - McKinsey "The cost of compute" (2025): 60% technology (compute+networking),
-#'   25% power/cooling/electrical, 15% facilities/construction
-#' - Industry consensus: GPUs/accelerators alone represent 35-45% of total CapEx
-#' - Dell'Oro Group: Accelerated servers could represent ~50% of DC infrastructure
-#'   spending by 2029
-#'
-#' **References:**
-#' - NVIDIA Enterprise AI Factory Validated Design White Paper:
-#'   \url{https://docs.nvidia.com/ai-enterprise/planning-resource/ai-factory-white-paper/latest/ecosystem-architecture.html}
-#' - McKinsey "The cost of compute: A $7 trillion race to scale data centers":
-#'   \url{https://www.mckinsey.com/industries/technology-media-and-telecommunications/our-insights/the-cost-of-compute-a-7-trillion-dollar-race-to-scale-data-centers}
-#' - Dell'Oro Group Data Center Infrastructure forecasts:
-#'   \url{https://www.delloro.com/market-research/data-center-infrastructure/}
+#' **Stargate Reference Build Cost Breakdown:**
+#' Servers $48,750M | Networking $8,385M | Gas Turbines $1,560M |
+#' Generators $1,560M | UPS $1,755M | PDUs & Busway $780M |
+#' Switchgear $975M | Cooling Towers $195M | CRAHs $1,170M |
+#' Chillers $780M | Construction $1,755M | Engineering $780M
 #'
 #' @export
 get_ai_factory_segments <- function() {
   tibble::tibble(
-    segment_id = 1:6,
+    segment_id = 1:5,
     segment_name = c(
-      "Accelerated Computing",
-      "Networking & Interconnects",
-      "AI-Optimized Storage",
-      "Power & Cooling Systems",
-      "Infrastructure & Facilities",
-      "AI Software & Platforms"
+      "Compute / Servers",
+      "Networking",
+      "Power Infrastructure",
+      "Cooling Systems",
+      "Engineering & Construction"
     ),
     description = c(
-      "GPUs (NVIDIA HGX B200, AMD MI300X), CPUs, DPUs (BlueField), custom AI ASICs (Google TPU, AWS Trainium), AI-optimized servers for training and inference",
-      "NVLink for GPU-to-GPU communication, InfiniBand (NVIDIA Quantum), Spectrum-X Ethernet, optical interconnects, high-speed NICs for AI cluster fabrics",
-      "High-performance parallel file systems (DDN, Weka, Vast), AI training data lakes, checkpointing storage, NVMe/NVMe-oF, GPU-direct storage",
-      "Direct-to-chip liquid cooling, immersion cooling, power distribution units, UPS systems, transformers, energy-efficient electrical architectures for high-density racks (50-100kW+)",
-      "AI-specialized data center construction, site development, modular facilities, rack-scale design (NVIDIA Omniverse DSX), power generation and grid infrastructure",
-      "GPU orchestration (Run:ai), CUDA/TensorRT/Triton inference stack, NIM microservices, NeMo training platform, MLOps tools, cluster management, observability (Weights & Biases)"
+      "GPUs (NVIDIA HGX B200, AMD MI300X), CPUs, DPUs, custom AI ASICs (Google TPU, AWS Trainium), AI-optimized servers for training and inference",
+      "Ethernet, InfiniBand (NVIDIA Quantum), Spectrum-X, optical interconnects, high-speed NICs for AI cluster fabrics, NVLink for GPU-to-GPU communication",
+      "Gas turbines, generators, UPS systems, power distribution units (PDUs), busway, switchgear, transformers, electrical infrastructure for high-density racks",
+      "Cooling towers, computer room air handlers (CRAHs), chillers, direct-to-chip liquid cooling, immersion cooling systems",
+      "Data center construction, site development, commissioning, engineering services, modular facility design"
     ),
     spend_category = c(
       "CapEx - Hardware",
       "CapEx - Hardware",
-      "CapEx - Hardware/Software",
-      "CapEx/OpEx - Systems",
-      "CapEx - Facilities",
-      "OpEx - Software"
+      "CapEx - Electrical",
+      "CapEx - Mechanical",
+      "CapEx - Facilities"
     ),
-    estimated_tam_share = c(0.50, 0.15, 0.08, 0.12, 0.10, 0.05)
+    stargate_cost_millions = c(48750, 8385, 6630, 2145, 2535),
+    estimated_tam_share = round(c(48750, 8385, 6630, 2145, 2535) / 68445, 3)
   )
 }
 
@@ -242,11 +249,13 @@ cross-check against recent earnings calls and analyst reports.
 
 ## Company Identification Focus
 
-Focus on public companies with direct revenue exposure to AI Factory buildout:
-- Hardware (GPUs, accelerators, networking, servers, storage)
-- Infrastructure services (data center REITs, power/cooling, construction)
-- Software platforms (orchestration, MLOps, inference serving, monitoring)
-- Component suppliers (optical interconnects, power systems, cooling technology)"
+Focus on public companies with direct revenue exposure to AI Factory buildout
+across the 5 value chain segments:
+- Compute / Servers (GPUs, accelerators, AI servers, custom ASICs)
+- Networking (Ethernet, InfiniBand, optical interconnects)
+- Power Infrastructure (generators, turbines, UPS, PDUs, switchgear)
+- Cooling Systems (cooling towers, CRAHs, chillers, liquid cooling)
+- Engineering & Construction (data center construction, engineering services)"
 }
 
 #' Get Cross-Validation Guidelines

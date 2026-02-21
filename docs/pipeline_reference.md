@@ -9,13 +9,18 @@ Detailed documentation for the 7-stage `targets` pipeline. For code, see [`_targ
 | 1 | `gemini_llm` | 1 - Setup | -- | Initialize Google Gemini LLM instance via ellmer |
 | 2 | `all_agents` | 1 - Setup | -- | Create 9 specialized agents (Market Research, Market Synthesis, Company Ingestion, Moat, Margin, Growth, Risk, Ranking, Report) |
 | 3 | `lead_agent` | 1 - Setup | -- | Create LeadAgent orchestrator for cross-validation and agent coordination |
-| 4 | `ai_factory_segments` | 2 - Market Mapping | No | Define 6 core AI Factory value chain segments (NVIDIA taxonomy) with TAM allocations |
-| 5 | `market_mapping` | 2 - Market Mapping | Yes (7 calls) | Per-segment web research (6 calls) then structured synthesis (1 call) into market analysis |
+| 4 | `ai_factory_segments` | 2 - Market Mapping | No | Define 5 AI Factory value chain segments from Stargate reference data with TAM allocations |
+| 5 | `market_mapping` | 2 - Market Mapping | Yes (6 calls) | Per-segment web research (5 calls) then structured synthesis (1 call) into market analysis |
 | 6 | `company_universe_raw` | 3 - Company Universe | No | Extract representative companies from market mapping output |
 | 7 | `company_universe_enriched` | 3 - Company Universe | No | Fetch 3 years of financial data from FMP API |
 | 8 | `company_universe_backfilled` | 3 - Company Universe | No | Backfill incomplete FMP tickers with Alpha Vantage data |
 | 9 | `company_universe_final` | 3 - Company Universe | No | Filter to companies with complete data and min \$500M market cap |
-| 10 | `all_company_scores` | 4 - Scoring | Yes (4/company) | Run Moat, Margin, Growth, Risk agents sequentially for each company |
+| 10a | `scoring_llm` | 1 - Setup | -- | Clean LLM (no web search, 32K tokens) for structured output extraction |
+| 10b | `moat_scores` | 4 - Scoring | Yes (1/company) | Moat scoring (0-5) for all companies via MoatAgent |
+| 10c | `margin_scores` | 4 - Scoring | Yes (1/company) | Margin scoring (0-5) for all companies via MarginAgent |
+| 10d | `growth_scores` | 4 - Scoring | Yes (1/company) | Growth CAGR forecasting for all companies via GrowthAgent |
+| 10e | `risk_scores` | 4 - Scoring | Yes (1/company) | Risk discount (0-50%) for all companies via RiskAgent |
+| 10f | `all_company_scores` | 4 - Scoring | No | Merge 4 scoring dimensions into unified company scores |
 | 11 | `validated_scores` | 5 - Cross-Validation | Yes (1-4/company) | LeadAgent validates logical consistency across scoring dimensions |
 | 12 | `all_tafgs_scores` | 6 - Ranking | No | Extract numeric scores and compute TAFGS |
 | 13 | `ranked_companies` | 6 - Ranking | No | Sort by TAFGS descending, assign rank and tier |
@@ -79,7 +84,7 @@ Market mapping uses a two-pass architecture (Research + Synthesis) to work aroun
 
 **Pass 2 -- Synthesis (1 LLM call):**
 
--   Market Synthesis Agent called once with all 6 research briefs
+-   Market Synthesis Agent called once with all 5 research briefs
 
 -   Structures findings into nested JSON matching the expected schema
 
@@ -87,7 +92,7 @@ Market mapping uses a two-pass architecture (Research + Synthesis) to work aroun
 
 ### Targets Detail
 
-**`ai_factory_segments`** -- Static definitions of the 6 AI Factory value chain segments aligned with NVIDIA Enterprise AI Factory architecture. Each segment has: name, description, spend category (CapEx/OpEx), and estimated TAM share. Segments: Accelerated Computing (50%), Networking & Interconnects (15%), AI-Optimized Storage (8%), Power & Cooling Systems (12%), Infrastructure & Facilities (10%), AI Software & Platforms (5%).
+**`ai_factory_segments`** -- Static definitions of the 5 AI Factory value chain segments derived from Stargate reference data (total $68.4B). Each segment has: name, description, spend category, Stargate cost ($M), and TAM share. Segments: Compute / Servers (71.2%, $48,750M), Networking (12.3%, $8,385M), Power Infrastructure (9.7%, $6,630M), Cooling Systems (3.1%, $2,145M), Engineering & Construction (3.7%, $2,535M).
 
 **`market_mapping`** -- Returns `list(result, research_conversation, synthesis_conversation)`.
 
@@ -153,17 +158,17 @@ This stage is entirely data-driven. Companies are extracted directly from the ma
 
 | Agent | Dimension | Scale | What It Measures |
 |-----------------|-----------------|-----------------|--------------------|
-| Moat Agent | Competitive moat | 0-5 | Customer Lock-In, Ecosystem Strength, Intangible Assets, Cost & Scale Advantage (Morningstar 5-Source Taxonomy) |
-| Margin Agent | Operating margin | 0-5 | Current margin level + trend (expanding/stable/compressing) |
-| Growth Agent | Revenue growth | CAGR % | 3-year forecast (2026-2029) with base/bull/bear scenarios |
-| Risk Agent | Risk discount | 0-50% | Execution risk, cyclicality risk, concentration risk |
+| Moat Agent | AI Factory competitive moat | 0-5 | AI Factory Architectural Lock-In, AI Factory Ecosystem Dominance, AI Factory IP & Standards Influence, AI Factory Supply Chain Bottleneck Position (Morningstar 5-Source Taxonomy applied to AI Factory context) |
+| Margin Agent | Operating margin (AI Factory attribution) | 0-5 | Current margin level + trend, with assessment of whether margin strength is driven by AI Factory demand (pricing power, supply scarcity, AI mix shift) vs. unrelated factors |
+| Growth Agent | AI-driven revenue growth | CAGR % | 3-year forecast (2026-2029) with base/bull/bear scenarios, driven by AI Factory capex exposure, order backlog growth, hyperscaler/sovereign AI commitments, product cycle timing |
+| Risk Agent | AI Factory risk discount | 0-50% | Execution risk (AI Factory product roadmap), cyclicality risk (AI Factory CapEx cycles), concentration risk (hyperscaler customer/product concentration) |
 
 ### Why LLM? (All 4 agents)
 
--   **Moat Agent:** Applies Porter (1985), Buffett durability test (BRK letters 1986-2007), and Morningstar/Dorsey 5-Source Taxonomy to score 4 dimensions: Customer Lock-In, Ecosystem Strength, Intangible Assets, Cost & Scale Advantage. Uses gross margin and R&D% as quantitative signals alongside qualitative moat assessment. Buffett −0.5 durability adjustment applied if moat likely erodes within 5 years. See `resources/economics_references/moat_frameworks_reference.md`
--   **Margin Agent:** Interprets margin trends in context (e.g., temporary compression for growth investment vs. structural pressure)
--   **Growth Agent:** Synthesizes multiple inputs (historical performance, segment dynamics, company positioning, product cycles) into coherent forecast
--   **Risk Agent:** Evaluates nuanced risk factors (execution track record, customer concentration risk, technology disruption threats) that require judgment beyond simple rules
+-   **Moat Agent:** Applies Morningstar/Dorsey 5-Source Taxonomy, Porter (1985), and Buffett durability test **in the AI Factory supply chain context**. Scores 4 dimensions: AI Factory Architectural Lock-In (e.g., CUDA), Ecosystem Dominance (design wins, reference architectures), IP & Standards Influence (patents, standard-setting), Supply Chain Bottleneck Position (sole-source, scarcity). Uses gross margin and R&D% as quantitative signals. Buffett −0.5 durability adjustment if AI Factory moat likely erodes within 5 years. See `resources/economics_references/moat_frameworks_reference.md`
+-   **Margin Agent:** Scores operating margin as evidence of **pricing power in AI Factory capex supercycles**. Assesses whether margin expansion is driven by AI Factory demand (supply scarcity, AI mix shift, hyperscaler volume) vs. unrelated factors
+-   **Growth Agent:** Projects AI-driven 3-year CAGR using 4 growth drivers from project goal: AI Factory capex exposure, order backlog growth, hyperscaler/sovereign AI commitments, product cycle timing (800G networking, liquid cooling, next-gen AI servers)
+-   **Risk Agent:** Evaluates risks **to AI Factory revenue stream specifically**: execution risk on AI product roadmap, cyclicality from hyperscaler CapEx cycles, customer/product concentration in AI Factory business
 
 ### Process
 
@@ -230,7 +235,7 @@ When `rescore_on_flag` is enabled: checkpoint flags inconsistency --\> `rescore_
 TAFGS = (Moat Score x Margin Score) x Growth CAGR x (1 - Risk Discount)
 ```
 
--   **Moat Score (0-5):** Average of Customer Lock-In, Ecosystem Strength, Intangible Assets, Cost & Scale Advantage. Optional Buffett durability adjustment: −0.5 if moat likely erodes within 5 years
+-   **Moat Score (0-5):** Average of AI Factory Architectural Lock-In, Ecosystem Dominance, IP & Standards Influence, Supply Chain Bottleneck Position. Optional Buffett durability adjustment: −0.5 if AI Factory moat likely erodes within 5 years
 -   **Margin Score (0-5):** 40%+ --\> 5, 30-40% --\> 4, 20-30% --\> 3, 10-20% --\> 2, \<10% --\> 1
 -   **Growth CAGR:** 3-year forecast % (base case from Growth Agent)
 -   **Risk Discount (0-50%):** Sum of execution + cyclicality + concentration risk
