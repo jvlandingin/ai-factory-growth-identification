@@ -363,15 +363,17 @@ Use your knowledge of {company_name}'s business and the financial signals above.
 
 ## Instructions
 
+Score each dimension based on the company's moat **within the AI Factory supply chain** — not their general business moat. A strong position in an unrelated business line is irrelevant; what matters is their defensibility in AI infrastructure buildout.
+
 Score the 4 moat dimensions (0-5 each) per your system instructions.
 Provide your analysis as JSON with fields:
-- lock_in_score (0-5): Customer Lock-In / Switching Costs
-- ecosystem_score (0-5): Network Effects / Ecosystem Strength
-- switching_costs_score (0-5): Intangible Assets
-- scarcity_score (0-5): Cost & Scale Advantage
+- lock_in_score (0-5): AI Factory Architectural Lock-In
+- ecosystem_score (0-5): AI Factory Ecosystem Dominance
+- switching_costs_score (0-5): AI Factory IP & Standards Influence
+- scarcity_score (0-5): AI Factory Supply Chain Bottleneck Position
 - overall_score (average of 4; apply -0.5 durability adjustment if moat likely erodes within 5 years)
-- narrative (3-4 sentences referencing the financial signals above where relevant)
-- key_risks (list of 2-3 risks)
+- narrative (3-4 sentences on moat in AI Factory context, referencing the financial signals above where relevant)
+- key_risks (list of 2-3 risks to AI Factory moat position)
   "
   )
 
@@ -484,25 +486,29 @@ run_risk_agent <- function(agent, company_name, company_info, financials) {
 Assess risk factors for:
 
 **Company:** {company_name}
-**Segment:** {company_info$segment}
+**AI Factory Segment:** {company_info$segment}
 **Market Cap Tier:** {company_info$market_cap_tier}
+**AI Factory Exposure:** {company_info$exposure_rationale}
+
+Focus your risk assessment on factors that could disrupt this company's **AI Factory revenue stream specifically**.
 
 Evaluate:
-1. Execution Risk (0-20%)
-2. Cyclicality Risk (0-15%)
-3. Concentration Risk (0-15%)
+1. Execution Risk (0-20%) — Can they deliver on AI Factory product roadmap?
+2. Cyclicality Risk (0-15%) — How exposed are they to AI Factory CapEx cycles and hyperscaler spending volatility?
+3. Concentration Risk (0-15%) — Customer/product concentration in AI Factory revenue
 
 Consider:
-- AI Factory spending is CapEx-driven (cyclical)
-- Hyperscaler customer concentration
-- Technology execution risks
+- AI Factory spending is CapEx-driven (inherently cyclical — hyperscaler capex commitments can shift)
+- Hyperscaler customer concentration (top 5 cloud providers drive majority of AI Factory spend)
+- Technology execution risks specific to AI infrastructure (next-gen product transitions, architecture shifts)
+- Geopolitical risk (export controls on AI chips, supply chain restrictions)
 
 Provide your analysis as JSON with fields:
 - execution_risk_pct (0-20)
 - cyclicality_risk_pct (0-15)
 - concentration_risk_pct (0-15)
 - total_discount (sum, 0-50)
-- narrative (3-4 sentences)
+- narrative (3-4 sentences focused on risks to AI Factory revenue)
 - mitigating_factors (list if any)
   "
   )

@@ -183,16 +183,39 @@ enrich_universe_with_financials <- function(
   # Deduplicate tickers to avoid redundant API calls
   unique_tickers <- unique(universe$ticker)
 
-  message(glue::glue(
-    "Fetching financial data for {length(unique_tickers)} unique tickers ({nrow(universe)} total rows)..."
-  ))
+  # Load cached FMP data to avoid redundant API calls
+  cached_fmp <- cache_read_all("fmp")
+  cached_tickers <- intersect(names(cached_fmp), unique_tickers)
+  uncached_tickers <- setdiff(unique_tickers, cached_tickers)
 
-  # Fetch financials for unique tickers only
-  financials_list <- fetch_multiple_financials(
-    unique_tickers,
-    years = years,
-    parallel = parallel
-  )
+  if (length(cached_tickers) > 0) {
+    message(glue::glue(
+      "Loaded {length(cached_tickers)} tickers from FMP cache, fetching {length(uncached_tickers)} remaining..."
+    ))
+  } else {
+    message(glue::glue(
+      "Fetching financial data for {length(unique_tickers)} unique tickers ({nrow(universe)} total rows)..."
+    ))
+  }
+
+  # Fetch only uncached tickers from FMP API
+  if (length(uncached_tickers) > 0) {
+    new_financials <- fetch_multiple_financials(
+      uncached_tickers,
+      years = years,
+      parallel = parallel
+    )
+
+    # Save newly fetched data to cache
+    for (tkr in names(new_financials)) {
+      cache_write(tkr, "fmp", new_financials[[tkr]])
+    }
+  } else {
+    new_financials <- list()
+  }
+
+  # Combine cached + newly fetched data
+  financials_list <- c(cached_fmp[cached_tickers], new_financials)
 
   # Create financial summaries
   financial_summaries <- purrr::map_dfr(
@@ -251,16 +274,42 @@ backfill_with_alpha_vantage <- function(enriched_universe, years = 3) {
     return(enriched_universe)
   }
 
+  # Load cached AV data
+
+  cached_av <- cache_read_all("av")
+  cached_tickers <- intersect(names(cached_av), incomplete)
+  uncached_tickers <- setdiff(incomplete, cached_tickers)
+
+  if (length(cached_tickers) > 0) {
+    cli::cli_alert_info(
+      "Loaded {length(cached_tickers)} tickers from AV cache"
+    )
+  }
+
+  # Apply daily limit to uncached tickers (12/day = 24 API calls, under 25 limit)
+  daily_limit <- 12
+  if (length(uncached_tickers) > daily_limit) {
+    cli::cli_alert_warning(
+      "{length(uncached_tickers)} tickers need AV data, fetching {daily_limit} today (daily limit)"
+    )
+    uncached_tickers <- uncached_tickers[seq_len(daily_limit)]
+  }
+
   cli::cli_h2(
-    "Backfilling {length(incomplete)} incomplete tickers from Alpha Vantage"
+    "Backfilling {length(incomplete)} incomplete tickers from Alpha Vantage ({length(cached_tickers)} cached, {length(uncached_tickers)} to fetch)"
   )
 
-  # Fetch AV data for each incomplete ticker
-  av_financials <- list()
-  for (tkr in incomplete) {
-    av_financials[[tkr]] <- av_fetch_company_financials(tkr, years = years)
+  # Fetch AV data for uncached tickers only
+  new_av_financials <- list()
+  for (tkr in uncached_tickers) {
+    result <- av_fetch_company_financials(tkr, years = years)
+    new_av_financials[[tkr]] <- result
+    cache_write(tkr, "av", result)
     Sys.sleep(1.5) # AV rate limit between tickers
   }
+
+  # Combine cached + newly fetched AV data
+  av_financials <- c(cached_av[cached_tickers], new_av_financials)
 
   # Merge existing stock_data into AV results for market cap calculation
   for (tkr in names(av_financials)) {

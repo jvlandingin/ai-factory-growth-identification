@@ -28,6 +28,7 @@ tar_option_set(
 
 # Run the R scripts in the R/ folder with your custom functions:
 tar_source("R/data/data_sources.R")
+tar_source("R/data/financial_cache.R")
 tar_source("R/data/fmp_client.R")
 tar_source("R/data/alpha_vantage.R")
 tar_source("R/data/company_universe.R")
@@ -94,23 +95,23 @@ list(
     description = "Extract company universe from market mapping representative_companies"
   ),
 
-  tar_target(
+  tarchetypes::tar_age(
     name = company_universe_enriched,
     command = enrich_universe_with_financials(
       universe = company_universe_raw,
       years = 3,
       parallel = FALSE
     ),
-    cue = tar_cue(mode = "never")
+    age = as.difftime(1, units = "days")
   ),
 
-  tar_target(
+  tarchetypes::tar_age(
     name = company_universe_backfilled,
     command = backfill_with_alpha_vantage(
       enriched_universe = company_universe_enriched,
       years = 3
     ),
-    cue = tar_cue(mode = "never")
+    age = as.difftime(1, units = "days")
   ),
 
   tar_target(

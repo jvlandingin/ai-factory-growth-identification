@@ -253,12 +253,14 @@ score_single_company <- function(company_row, all_agents, market_mapping) {
         trend = company_row$margin_trend
       )
 
-      # Call agent with structured data
+      # Call agent with structured data + AI Factory context
       prompt <- glue::glue(
         "
 Analyze operating margins for:
 
 **Company:** {company_name}
+**AI Factory Segment:** {company_row$segment}
+**AI Factory Exposure:** {company_row$exposure_rationale}
 
 **Financial Data:**
 - Current Operating Margin: {margin_data$current_margin}%
@@ -267,13 +269,14 @@ Analyze operating margins for:
 
 Apply the margin scoring scale (0-5) from your instructions.
 Consider margin trend adjustments (+/- 0.5).
+In your narrative, assess whether margin strength is driven by AI Factory demand (pricing power, supply scarcity, AI mix shift) or unrelated factors.
 
 Provide your analysis as JSON with fields:
 - current_margin_pct (number)
 - yoy_change_bps (number)
 - margin_score (0-5)
 - trend_assessment (Expanding/Stable/Compressing)
-- narrative (2-3 sentences)
+- narrative (2-3 sentences on margin drivers and AI Factory attribution)
       "
       )
 

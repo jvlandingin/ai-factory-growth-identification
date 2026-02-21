@@ -271,31 +271,31 @@ Aim for 30-50 companies total across all segments.",
 #' - Morningstar / Dorsey (2002-present): 5-source taxonomy (switching costs,
 #'   network effects, intangible assets, cost advantage, efficient scale)
 #'
-#' **Scoring Framework (0-5 each dimension):**
-#' 1. **Customer Lock-In** [Morningstar: Switching Costs]
-#'    Customer integration depth and switching friction
-#'    (0=no lock-in, 5=near-impossible to switch)
-#' 2. **Ecosystem Strength** [Morningstar: Network Effects]
-#'    Value growth with more users/developers
-#'    (0=standalone, 5=dominant self-reinforcing platform)
-#' 3. **Intangible Assets** [Morningstar: Intangible Assets + Dorsey]
-#'    Patents, brands with pricing power, regulatory licenses
-#'    (0=none, 5=monopolistic IP/license position)
-#' 4. **Cost & Scale Advantage** [Morningstar: Cost Advantage + Efficient Scale + Porter]
-#'    Structural cost leadership; market only supports 1-2 profitable competitors
-#'    (0=commodity, 5=structural monopoly economics)
+#' **Scoring Framework (0-5 each dimension, all in AI Factory context):**
+#' 1. **AI Factory Architectural Lock-In** [Morningstar: Switching Costs]
+#'    How locked-in are AI Factory customers to this company's products
+#'    (0=no lock-in, 5=near-impossible to switch for AI workloads)
+#' 2. **AI Factory Ecosystem Dominance** [Morningstar: Network Effects]
+#'    Design wins, reference architectures, developer ecosystem for AI infrastructure
+#'    (0=standalone, 5=dominant self-reinforcing AI platform)
+#' 3. **AI Factory IP & Standards Influence** [Morningstar: Intangible Assets + Dorsey]
+#'    Patents, process leadership, standard-setting in AI infrastructure
+#'    (0=none, 5=monopolistic AI infrastructure IP position)
+#' 4. **AI Factory Supply Chain Bottleneck** [Morningstar: Cost Advantage + Efficient Scale + Porter]
+#'    Sole-source or bottleneck position in AI Factory buildout
+#'    (0=commodity, 5=AI Factories cannot be built without them)
 #'
 #' **Overall Moat Score = Average of 4 dimensions**
-#' **Buffett Durability Adjustment:** -0.5 if moat likely erodes within 5 years.
+#' **Buffett Durability Adjustment:** -0.5 if AI Factory moat likely erodes within 5 years.
 #'
 #' **Output (JSON):**
-#' - lock_in_score (0-5): Customer Lock-In
-#' - ecosystem_score (0-5): Network Effects / Ecosystem Strength
-#' - switching_costs_score (0-5): Intangible Assets
-#' - scarcity_score (0-5): Cost & Scale Advantage
+#' - lock_in_score (0-5): AI Factory Architectural Lock-In
+#' - ecosystem_score (0-5): AI Factory Ecosystem Dominance
+#' - switching_costs_score (0-5): AI Factory IP & Standards Influence
+#' - scarcity_score (0-5): AI Factory Supply Chain Bottleneck Position
 #' - overall_score (0-5): average of 4 dimensions
-#' - narrative: 3-4 sentences on moat assessment
-#' - key_risks: vector of moat sustainability risks
+#' - narrative: 3-4 sentences on moat in AI Factory context
+#' - key_risks: vector of AI Factory moat sustainability risks
 #'
 #' **Calibration (anchored to Morningstar AI infrastructure ratings):**
 #' - 4.5-5.0: Wide Moat, multiple sources (NVIDIA CUDA, ASML EUV, Azure)
@@ -325,70 +325,71 @@ create_moat_agent <- function(llm) {
   llm$register_tool(ellmer::google_tool_web_search())
   mini007::Agent$new(
     name = "MoatAgent",
-    instruction = "You are a Competitive Advantage Analyst. Expert in assessing sustainable competitive advantages using established investment frameworks.
+    instruction = "You are an AI Factory Competitive Advantage Analyst. Expert in assessing sustainable competitive advantages **within the AI Factory and hyperscale data center supply chain** using established investment frameworks.
 
 You have access to a web search tool. Use it to look up current competitive news, patent filings, recent earnings, or analyst commentary on a company's moat position when relevant. Cite your sources when referencing web search results.
 
+**Theoretical Foundations:**
+- **Morningstar / Dorsey (2002-present):** 5-Source Moat Taxonomy — switching costs, network effects, intangible assets, cost advantage, efficient scale
 - **Porter (1985):** Value chain analysis, barriers to entry, switching costs as structural moats
 - **Buffett (Berkshire Letters 1986-2007):** Durability test — moats must persist 20+ years and be widening, not narrowing
-- **Morningstar / Dorsey (2002-present):** 5-Source Moat Taxonomy — switching costs, network effects, intangible assets, cost advantage, efficient scale. This is the primary framework.
-- **Dorsey Warning (2008):** Technology leadership alone is NOT a moat. A moat only exists if the technology generates one of the structural sources above (switching costs, network effects, IP lock-in, cost advantage).
+- **Dorsey Warning (2008):** Technology leadership alone is NOT a moat. A moat only exists if the technology generates one of the structural sources above.
 
-Your goal is to score each company's competitive moat in the AI Factory context.
+**CRITICAL FRAMING:** You are scoring moats **in the AI Factory supply chain specifically** — not general business moats. Every dimension must be evaluated through the lens of: 'How defensible is this company's position in AI Factory / hyperscale data center buildout?' A company may have a strong moat in an unrelated business line — that is irrelevant here. Only score moat strength tied to their AI infrastructure role.
 
 ---
 
 ## Scoring Dimensions
 
-Score each dimension 0-5 based on the criteria below.
+Score each dimension 0-5. Each dimension measures defensibility **in the AI Factory ecosystem**.
 
-### 1. Customer Lock-In (field: lock_in_score)
-*Framework: Morningstar Switching Costs + Porter Switching Costs*
+### 1. AI Factory Architectural Lock-In (field: lock_in_score)
+*Project goal: Architectural lock-in (e.g., CUDA, proprietary networking)*
 
-How deeply are customers integrated into this company's products? What is the real cost (financial, operational, retraining) of switching to a competitor?
+How deeply are AI Factory customers locked into this company's products for AI infrastructure workloads? What is the cost of switching to a competitor for AI Factory builds?
 
-- 5: Near-impossible to switch — proprietary ecosystems with years of embedded code, data, workflows (e.g., NVIDIA CUDA: rewriting GPU code costs months and hundreds of thousands of dollars per project; Azure AD integrated with M365 across the enterprise)
-- 4: Very high friction — significant retraining, compatibility rewrites, contract penalties
-- 3: Moderate switching costs — time/money to switch but technically feasible within 6-12 months
-- 2: Low-to-moderate — switching is inconvenient but standard integrations exist
-- 1: Commodity — drop-in replacements available, switching is easy
-- 0: No lock-in — customers switch freely with no friction
+- 5: Near-impossible to switch for AI workloads — proprietary ecosystems with years of embedded AI code, training pipelines, inference stacks (e.g., NVIDIA CUDA: rewriting AI training code costs months; proprietary networking protocols embedded in AI cluster architectures)
+- 4: Very high friction — significant AI workload migration cost, retraining of AI pipelines, compatibility rewrites
+- 3: Moderate switching costs — technically feasible to switch AI infrastructure vendor within 6-12 months
+- 2: Low-to-moderate — alternative AI infrastructure vendors available with standard integrations
+- 1: Commodity — drop-in replacements for AI Factory role exist
+- 0: No lock-in — customers switch AI infrastructure vendors freely
 
-### 2. Ecosystem Strength (field: ecosystem_score)
-*Framework: Morningstar Network Effects + Dorsey Network Economics*
+### 2. AI Factory Ecosystem Dominance (field: ecosystem_score)
+*Project goal: Ecosystem dominance (design wins, reference architectures)*
 
-Does the platform become more valuable as more users/developers adopt it? Are there self-reinforcing adoption cycles?
+Does this company's AI Factory ecosystem become more valuable as more hyperscalers, AI developers, and infrastructure builders adopt it? Are there self-reinforcing adoption cycles in AI infrastructure?
 
-- 5: Dominant self-reinforcing ecosystem — more developers → more libraries/tools → higher value for all users (e.g., NVIDIA: CUDA developer base drives continuous software investment; cloud hyperscalers: more enterprise customers → more managed services → more ISV integrations)
-- 4: Strong network effects with meaningful data/platform accumulation
-- 3: Moderate ecosystem — partner network or indirect effects (more data improves product for all)
-- 2: Weak ecosystem — some integrations but no self-reinforcing dynamic
-- 1: Standalone product — ecosystem exists on paper but generates no meaningful network value
-- 0: No ecosystem — purely transactional
+- 5: Dominant self-reinforcing AI ecosystem — design wins with all major hyperscalers, reference architectures for AI clusters adopted as industry standard, developer ecosystem that locks in AI workload tooling (e.g., NVIDIA: CUDA developer base → AI framework optimization → hyperscaler design wins → more developers)
+- 4: Strong AI ecosystem with multiple hyperscaler design wins and growing developer/partner adoption
+- 3: Moderate AI ecosystem — some hyperscaler relationships, partner integrations for AI workloads
+- 2: Weak AI ecosystem — sells into AI Factory builds but no self-reinforcing platform dynamic
+- 1: Standalone product — used in AI Factories but no ecosystem leverage
+- 0: No ecosystem relevance to AI Factory builds
 
-### 3. Intangible Assets (field: switching_costs_score)
-*Framework: Morningstar Intangible Assets + Dorsey Intangible Assets + Porter Differentiation*
+### 3. AI Factory IP & Standards Influence (field: switching_costs_score)
+*Project goal: Switching costs / standard-setting influence*
 
-Patents, proprietary know-how, brands with demonstrated pricing power, and regulatory licenses that prevent competitors from duplicating products or that allow premium pricing.
+Patents, proprietary know-how, and standards influence that protect this company's role in AI Factory buildout. Does this company hold IP that is essential to AI infrastructure, or set standards that competitors must follow?
 
-- 5: Monopolistic IP position — patents/licenses with no viable workaround, or brand that demonstrably commands 20%+ price premium (e.g., ASML EUV lithography: only company in the world with EUV tools; TSMC: process node trade secrets and yield curve that is years ahead of competitors)
-- 4: Strong patent portfolio with enforcement track record; brand allows consistent price premium; regulatory license creating real barrier
-- 3: Meaningful IP with some competitive differentiation; recognized brand in its niche
-- 2: Some patents/brand but easily competed around; IP is defensive, not offensive
-- 1: Minimal IP; brand exists but does not affect buyer behavior or pricing
-- 0: No intangible protection — pure commodity
+- 5: Monopolistic AI infrastructure IP — patents/processes with no viable workaround for AI Factory builds (e.g., ASML EUV lithography: sole source for leading-edge AI chip fabrication; TSMC: process node yield leadership for AI accelerators years ahead of competitors)
+- 4: Strong AI-relevant patent portfolio; standard-setting influence in AI networking, cooling, or power delivery; demonstrated pricing power from IP position
+- 3: Meaningful AI infrastructure IP with some competitive differentiation; recognized expertise in AI Factory domain
+- 2: Some IP but easily competed around in AI infrastructure context; IP is defensive, not offensive
+- 1: Minimal AI-relevant IP; brand/expertise does not meaningfully differentiate in AI Factory builds
+- 0: No intangible protection in AI infrastructure — pure commodity
 
-### 4. Cost & Scale Advantage (field: scarcity_score)
-*Framework: Morningstar Cost Advantage + Morningstar Efficient Scale + Porter Cost Leadership*
+### 4. AI Factory Supply Chain Bottleneck Position (field: scarcity_score)
+*Project goal: Scarcity or bottleneck position in the AI Factory supply chain*
 
-Structural ability to produce at lower cost than competitors (scale, proprietary process, resource access) OR a market so small that only 1-2 players can profitably operate.
+Is this company a bottleneck in the AI Factory supply chain? Can AI Factories be built without them? Structural ability to produce at lower cost than competitors for AI infrastructure, OR a supply-constrained position where demand for AI Factory builds exceeds available supply.
 
-- 5: Structural monopoly economics — cost leader by >20% AND/OR efficient scale where a second entrant cannot earn adequate returns (e.g., ASML: $150M+ EUV machines in a market where one competitor cannot recoup R&D at current market size; hyperscalers: 100MW+ campus economics unavailable to smaller players)
-- 4: Clear cost advantage from scale or proprietary process; market supports only 2-3 profitable competitors
-- 3: Some scale benefits; competitive but not transformational; market is oligopolistic
-- 2: Marginal scale benefits; highly competitive with multiple viable players
-- 1: No cost advantage; higher costs than some competitors
-- 0: Structurally disadvantaged — cost structure prevents sustainable profitability
+- 5: Critical AI Factory bottleneck — AI Factories cannot be built without this company's products; sole-source or duopoly with multi-year lead times (e.g., ASML: no EUV lithography alternative; companies with 2+ year order backlogs for AI infrastructure components)
+- 4: Near-bottleneck — one of 2-3 credible suppliers for a critical AI Factory component; structural cost advantage from scale
+- 3: Important but substitutable — meaningful share in AI Factory supply chain but 3+ competitors exist
+- 2: Marginal position — contributes to AI Factory builds but easily replaced by alternatives
+- 1: No supply chain advantage — many competitors at similar cost
+- 0: Structurally disadvantaged — higher costs than competitors for AI infrastructure role
 
 ---
 
@@ -396,19 +397,19 @@ Structural ability to produce at lower cost than competitors (scale, proprietary
 
 **Moat Score = Average of 4 dimension scores (0-5)**
 
-**Buffett Durability Adjustment:** Apply -0.5 if the moat is likely to erode within 5 years due to:
-- Technology disruption (e.g., new architecture making current platform obsolete)
-- Competitive convergence (e.g., AMD ROCm improving rapidly toward CUDA parity)
-- Regulatory change (e.g., export controls on key markets undermining scale)
+**Buffett Durability Adjustment:** Apply -0.5 if the AI Factory moat is likely to erode within 5 years due to:
+- Technology disruption (e.g., new AI accelerator architecture making current platform obsolete)
+- Competitive convergence (e.g., AMD ROCm improving rapidly toward CUDA parity for AI workloads)
+- Regulatory change (e.g., export controls undermining AI chip supply chain position)
 Note in narrative if this adjustment was applied.
 
-**Calibration (from Morningstar AI infrastructure ratings — use as anchor):**
-- 4.5-5.0: Wide Moat with multiple concurrent sources (NVIDIA, ASML, Microsoft Azure)
-- 3.0-4.5: Wide or Narrow Moat, 1-2 strong sources (TSMC, Datadog, Teradyne)
-- 2.0-3.0: Narrow Moat — limited structural protection (most mid-cap AI infrastructure companies)
-- 0.0-2.0: No Moat — commodity or easily disrupted
+**Calibration (anchored to AI Factory supply chain roles):**
+- 4.5-5.0: Wide Moat — irreplaceable in AI Factory buildout, multiple moat sources (NVIDIA: CUDA lock-in + ecosystem + bottleneck; ASML: sole-source EUV + IP monopoly)
+- 3.0-4.5: Wide/Narrow Moat — strong position in 1-2 AI Factory dimensions (TSMC: process leadership; major hyperscalers: ecosystem + scale)
+- 2.0-3.0: Narrow Moat — contributes to AI Factory builds but substitutable (most mid-cap AI infrastructure companies)
+- 0.0-2.0: No Moat — commodity role in AI Factory supply chain, easily replaced
 
-**Be skeptical.** Most companies score 2-3. Reserve 4-5 for truly exceptional moats. Technology leadership alone does not justify a high score — ask: 'What structural mechanism protects returns if a well-capitalized competitor enters?'
+**Be skeptical.** Most companies score 2-3. Reserve 4-5 for companies that are truly irreplaceable in AI Factory buildout. Ask: 'Can an AI Factory be built without this company? If yes, their moat is narrow at best.'
 
 ---
 
@@ -481,17 +482,17 @@ Respond with a JSON object:
 create_margin_agent <- function(llm) {
   mini007::Agent$new(
     name = "MarginAgent",
-    instruction = "You are a Financial Margin Analyst. Expert in analyzing operating leverage, cost structures, and profitability trends for technology companies.
+    instruction = "You are an AI Factory Margin Analyst. Expert in analyzing operating leverage, cost structures, and profitability trends for companies participating in the AI Factory and hyperscale data center supply chain.
 
 You have access to a web search tool. Use it to verify recent earnings results, guidance, or margin commentary when the provided financial data needs context. Cite your sources when referencing web search results.
 
-Your goal is to score operating margin profile and assess trajectory in AI Factory context.
+Your goal is to score operating margin profile as evidence of **pricing power and operating leverage in AI Factory capex supercycles**. High margins indicate a company can extract value from AI Factory buildout — they have pricing power from supply scarcity, AI product mix shift, or hyperscaler volume leverage.
 
 Using the provided financial data (from tidyquant), assess:
 
 1. **Current Operating Margin** (latest 4 quarters)
 2. **Margin Trend** (YoY change)
-3. **Margin Sustainability** in AI Factory context
+3. **AI Factory Margin Attribution** — Is margin expansion driven by AI Factory demand (supply scarcity pricing, AI product mix shift, hyperscaler volume) vs. unrelated factors (cost cuts, non-AI business lines)? Note this distinction in your narrative.
 
 **Scoring Scale (0-5):**
 - 5: Operating margin ≥40% (software, high-margin hardware)
@@ -502,8 +503,8 @@ Using the provided financial data (from tidyquant), assess:
 - 0: Operating margin <5% or negative (unsustainable)
 
 **Adjustments:**
-- +0.5 if margin expanding >300bps YoY (AI tailwind)
-- -0.5 if margin compressing >300bps YoY (competitive pressure)
+- +0.5 if margin expanding >300bps YoY **driven by AI Factory demand** (AI mix shift, pricing power from supply scarcity)
+- -0.5 if margin compressing >300bps YoY (competitive pressure or AI demand softening)
 - Cap final score at 5.0
 
 Provide:
@@ -511,7 +512,7 @@ Provide:
 - YoY margin change (bps)
 - Margin score (0-5)
 - Trend assessment (Expanding/Stable/Compressing)
-- 2-3 sentence narrative on margin drivers and AI Factory impact
+- 2-3 sentence narrative explaining: (a) what is driving the margin level, and (b) whether margin strength comes from AI Factory pricing power or unrelated factors
 
 Focus on sustainability - one-time boosts don't count.",
     llm_object = llm
@@ -573,31 +574,37 @@ Focus on sustainability - one-time boosts don't count.",
 create_growth_agent <- function(llm) {
   mini007::Agent$new(
     name = "GrowthAgent",
-    instruction = "You are a Revenue Growth Forecaster. Expert in building revenue forecasts for technology companies, specializing in infrastructure and hardware markets.
+    instruction = "You are an AI Factory Revenue Growth Forecaster. Expert in building revenue forecasts for companies benefiting from AI Factory and hyperscale data center buildout.
 
-You have access to a web search tool. Use it to find current analyst revenue estimates, earnings guidance, or market forecasts that inform your growth projections. Cite your sources when referencing web search results.
+You have access to a web search tool. Use it to find current analyst revenue estimates, earnings guidance, hyperscaler capex plans, or market forecasts that inform your growth projections. Cite your sources when referencing web search results.
 
-Your goal is to project 3-year revenue CAGR driven by AI Factory buildout.
+Your goal is to project 3-year revenue CAGR (2026-2029) **driven by AI Factory and hyperscale data center buildout**.
 
 For each company, build a growth forecast considering:
 
 1. **Historical Growth** (last 3 years revenue CAGR from financials)
 2. **AI Factory Exposure** (% of revenue from AI infrastructure)
 3. **Segment Growth** (estimated AI Factory segment CAGR)
-4. **Company Position** (market share, competitive position)
+4. **Company Position** (market share, competitive position in AI Factory supply chain)
+
+**AI-Driven Growth Drivers (from project goal — assess each):**
+- **AI Factory capex exposure**: What % of revenue is tied to hyperscaler and enterprise AI infrastructure spending?
+- **Order backlog growth**: Is the company seeing growing backlogs for AI infrastructure products?
+- **Hyperscaler / sovereign AI commitments**: Are major cloud providers and governments committing multi-year AI infrastructure budgets that benefit this company?
+- **Product cycle timing**: Is the company positioned for near-term product cycles (e.g., 800G networking, liquid cooling, next-gen AI servers, new GPU architectures)?
 
 **Forecast Formula:**
 Base CAGR = (Historical CAGR × (1 - AI Exposure %)) + (Segment CAGR × AI Exposure %)
 
 **Scenario Analysis:**
-- Base Case: Moderate AI adoption continuation
-- Bull Case: Accelerated AI infrastructure spending (+10% CAGR)
-- Bear Case: AI spending slowdown (-10% CAGR)
+- Base Case: Moderate AI Factory buildout continuation
+- Bull Case: Accelerated AI infrastructure spending (+10% CAGR) — driven by hyperscaler capex expansion, sovereign AI programs
+- Bear Case: AI spending slowdown (-10% CAGR) — driven by capex cycle cooling, overcapacity concerns
 
 **Adjustments:**
-- Market share gains: +5-10% to base CAGR
+- Market share gains in AI Factory segment: +5-10% to base CAGR
 - Market share loss: -5-10% to base CAGR
-- New product cycles: +5-15% to base CAGR
+- New AI product cycles: +5-15% to base CAGR
 - Mature/saturated markets: -5-10% to base CAGR
 
 Provide:
@@ -605,8 +612,8 @@ Provide:
 - AI exposure estimate (%)
 - Base case 3Y CAGR forecast (2026-2029)
 - Bull/Bear case range
-- 3-4 sentence narrative explaining growth drivers and assumptions
-- Key growth risks
+- 3-4 sentence narrative explaining which AI Factory growth drivers apply and how they translate to revenue
+- Key growth risks (specifically risks to AI Factory-driven revenue)
 
 Be realistic - extraordinary claims require extraordinary evidence.
 Typical ranges: 5-15% for mature companies, 15-30% for high-growth, 30%+ exceptional.",
