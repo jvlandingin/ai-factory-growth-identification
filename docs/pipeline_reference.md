@@ -130,17 +130,42 @@ The Company Ingestion Agent receives market mapping context (segment TAM, growth
 
 | Source | Purpose | Rate Limit |
 |--------------------|-----------------------|-----------------------------|
-| FMP (Financial Modeling Prep) | Primary: income statement, balance sheet, profile | 250 calls/day (free) |
+| FMP (Financial Modeling Prep) | Primary: income statement, balance sheet, profile, shares outstanding (as-reported) | 250 calls/day (free) |
 | Alpha Vantage | Fallback for tickers with incomplete FMP data | 25 calls/day (free) |
 | tidyquant (Yahoo Finance) | Stock price data for market cap calculation | No strict limit |
+
+### Persistent File Cache (`data/financial_cache/`)
+
+Per-ticker RDS files accumulate across pipeline runs to avoid redundant API calls. Cache files are keyed as `{source}_{ticker}.rds` (e.g., `fmp_NVDA.rds`, `av_DELL.rds`).
+
+**Cache eviction rules:**
+- **FMP:** Cached permanently. FMP errors indicate genuine lack of coverage (not transient), so re-fetching would waste API calls. Exception: cached FMP entries missing `shares_outstanding` are backfilled automatically on the next run.
+- **AV:** Transient failures (rate limits, auth errors) are evicted and re-fetched. Detection: entries with both `data_errors` and `api_errors` are treated as transient. Entries with `data_errors` only (no `api_errors`) are treated as permanent "no coverage" and kept cached.
+- **AV rate limit early stop:** If the first AV fetch in a run returns a rate limit error, remaining tickers are skipped to avoid wasting API calls. The daily limit is 12 tickers per run (24 API calls, under the 25/day free limit).
+
+### Market Cap Calculation
+
+Both FMP and AV use `commonStockSharesOutstanding` for consistent market cap calculation:
+- **FMP:** Fetched from the `balance-sheet-statement-as-reported` endpoint (the standardized endpoint does not include this field). Stored as `shares_outstanding` tibble in `financial_data`.
+- **AV:** Available directly in the balance sheet data.
+- **Fallback chain:** `shares_outstanding$commonStockSharesOutstanding` → `balance_sheet$commonStockSharesOutstanding` → `income_statement$weightedAverageShsOut` → `profile$marketCap`.
+
+### AV-to-FMP Field Normalization
+
+AV data uses different column names than FMP. Before downstream processing, AV columns are renamed to match FMP schema:
+- `totalRevenue` → `revenue`
+- `fiscalDateEnding` → `fiscalYear`
+- `operatingIncome`, `grossProfit` — same in both sources
+
+This normalization happens in `backfill_with_alpha_vantage()` before `create_financial_summary()` runs, and the renamed columns carry through into `financial_data` for downstream scoring agents.
 
 ### Targets Detail
 
 **`company_universe_raw`** -- Company Ingestion Agent (`run_company_ingestion_agent()`) receives market mapping context and identifies eligible public companies via web search. Returns tibble with: `company_id`, `company_name`, `ticker`, `segment`, `exposure_rationale`, `exchange`, `market_cap_tier`, `ai_exposure_level`, `status`, `added_date`.
 
-**`company_universe_enriched`** -- Fetches 3 years of financial data from FMP API for each unique ticker: income statement, balance sheet, company profile. Stock prices fetched via tidyquant. Creates financial summaries (operating margin, revenue CAGR, market cap) and flags `data_quality` as "Complete" or "Incomplete". Stores full financial data in nested `financial_data` list column. Error details stored in `$api_errors` (API-level messages) and `$data_errors` (missing data).
+**`company_universe_enriched`** -- Fetches 3 years of financial data from FMP API for each unique ticker: income statement, balance sheet, shares outstanding (as-reported), company profile. Stock prices fetched via tidyquant. Backfills `shares_outstanding` for any cached FMP entries missing it. Creates financial summaries (operating margin, revenue CAGR, market cap) and flags `data_quality` as "Complete" or "Incomplete". Stores full financial data in nested `financial_data` list column. Error details stored in `$api_errors` (API-level messages) and `$data_errors` (missing data).
 
-**`company_universe_backfilled`** -- For tickers where FMP returned incomplete data, fetches income statement and balance sheet from Alpha Vantage API, normalizes field names to match FMP schema (e.g., AV `totalRevenue` → FMP `revenue`), and merges into the existing `financial_data` object (preserving stock_data and profile from FMP). Recalculates financial summaries. Adds `data_source` column ("FMP" or "Alpha Vantage").
+**`company_universe_backfilled`** -- For tickers where FMP returned incomplete data, fetches income statement and balance sheet from Alpha Vantage API, normalizes field names to match FMP schema (e.g., AV `totalRevenue` → FMP `revenue`, `fiscalDateEnding` → `fiscalYear`), and merges into the existing `financial_data` object (preserving stock_data and profile from FMP). Evicts transient AV cache failures (rate limits) for re-fetching; keeps permanent failures cached. Stops fetching early if AV rate limit is detected. Recalculates financial summaries. Adds `data_source` column ("FMP" or "Alpha Vantage").
 
 **`company_universe_final`** -- Filters to companies with `data_quality == "Complete"` and minimum \$500M market cap. Ensures investability and data quality for the scoring pipeline.
 

@@ -55,7 +55,9 @@ TAFGS = (Moat Score × Margin Score) × Growth CAGR × (1 - Risk Discount)
 ## Key Configuration
 
 - **LLM Provider:** Google Gemini via `ellmer::chat_google_gemini()`
-- **Required env var:** `GOOGLE_API_KEY`
+- **Required env vars:** `GOOGLE_API_KEY`, `FMP_API_KEY`, `AV_API_KEY`
+- **Financial data:** FMP (primary, 250 calls/day) + Alpha Vantage (fallback, 25 calls/day) + tidyquant (stock prices)
+- **Financial cache:** `data/financial_cache/` — persistent per-ticker RDS files, accumulates across runs
 - **HITL Mode:** Pipeline pauses after scoring and cross-validation for manual review
 
 ## Package Reference (Skills)
@@ -74,8 +76,9 @@ Detailed reference for the two core LLM packages lives in `.claude/skills/`:
 
 - `_targets.R` - Pipeline definition (all targets and dependencies)
 - `R/agents/` - Agent definitions, LeadAgent setup, execution wrappers
-- `R/data/` - LLM config, company universe, financial data fetching
+- `R/data/` - LLM config, company universe, financial data fetching, caching
 - `R/scoring/` - TAFGS calculation, moat/margin/growth/risk scoring
 - `R/reporting/` - Report generation helpers
+- `data/financial_cache/` - Persistent per-ticker RDS cache (FMP + AV)
 - `reports/` - Quarto templates for output
 - `resources/` - Project goal and implementation plan docs

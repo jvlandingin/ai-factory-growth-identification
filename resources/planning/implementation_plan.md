@@ -197,15 +197,22 @@ packages <- c(
 
 ### Phase 2: Data Layer ✅ **COMPLETE**
 
-**Status:** Completed February 7, 2026
+**Status:** Completed February 7, 2026. Updated February 23, 2026 (caching, AV backfill, shares outstanding).
 
 **Changes from Original Plan:** - ~~Yahoo Finance via tidyquant~~ → **Financial Modeling Prep API** (Yahoo deprecated financial statements) - Created new `R/data/fmp_client.R` for FMP API integration - Updated `R/data/financial_metrics.R` to use FMP + tidyquant hybrid approach - `R/data/company_universe.R` implemented and tested
 
-**Deliverables:** - ✅ `R/data/fmp_client.R` - Custom FMP API client (stable endpoints) - ✅ `R/data/financial_metrics.R` - Updated for FMP annual data structure - ✅ `R/data/company_universe.R` - Company identification and enrichment - ✅ Comprehensive test suite in `tests/` - ✅ Data source: FMP API (250 calls/day free tier, sufficient for 30-50 companies)
+**Deliverables:** - ✅ `R/data/fmp_client.R` - Custom FMP API client (stable endpoints + as-reported for shares outstanding) - ✅ `R/data/financial_metrics.R` - Updated for FMP annual data structure - ✅ `R/data/company_universe.R` - Company identification, enrichment, AV backfill with field normalization - ✅ `R/data/financial_cache.R` - Persistent per-ticker RDS caching - ✅ `R/data/alpha_vantage.R` - AV API client with rate limit detection - ✅ Comprehensive test suite in `tests/` - ✅ Data source: FMP API (250 calls/day free tier) + Alpha Vantage fallback (25 calls/day free tier)
 
-**Test Results:** - Operating Margin extraction: ✅ Working - Revenue CAGR calculation: ✅ Working - Market Cap calculation: ✅ Working - Multi-company batch fetching: ✅ Working
+**February 23, 2026 Updates:**
+- ✅ **Shares outstanding consistency:** Added `fmp_get_shares_outstanding()` fetching `commonStockSharesOutstanding` from FMP `balance-sheet-statement-as-reported` endpoint. Both FMP and AV tickers now use the same field for market cap calculation.
+- ✅ **AV field normalization:** AV columns renamed to FMP schema (`totalRevenue` → `revenue`, `fiscalDateEnding` → `fiscalYear`) before downstream processing.
+- ✅ **Smart cache eviction:** AV transient failures (rate limits with `api_errors`) are evicted and re-fetched; permanent failures (no coverage, `data_errors` only) are kept cached. FMP errors are always cached (limited coverage, not transient).
+- ✅ **AV rate limit early stop:** Pipeline detects AV rate limit on first failed fetch and skips remaining tickers instead of wasting API calls.
+- ✅ **AV api_errors preservation:** Fixed `alpha_vantage.R` to preserve `api_errors` in error handler so rate limit detection works downstream.
 
-**Documentation:** See `resources/phase2_completion_report.md` for full details
+**Test Results:** - Operating Margin extraction: ✅ Working - Revenue CAGR calculation: ✅ Working - Market Cap calculation: ✅ Working (consistent `commonStockSharesOutstanding` across FMP/AV) - Multi-company batch fetching: ✅ Working - AV backfill with field normalization: ✅ Working (23 companies retained, up from 6)
+
+**Documentation:** See `resources/phase2_completion_report.md` for full details. See `docs/pipeline_reference.md` Stage 3 for caching and normalization details.
 
 ### Phase 3: Scoring Engine ✅ **COMPLETE**
 
@@ -378,9 +385,11 @@ Validation behavior is fully config-driven to control LLM costs:
 ## Configuration Choices
 
 -   **LLM Provider:** Google Gemini (`chat_google()` from ellmer)
--   **Financial Data:** Financial Modeling Prep API + tidyquant
-    -   FMP: Income statements, balance sheets (free tier: 250 calls/day)
+-   **Financial Data:** Financial Modeling Prep API + Alpha Vantage (fallback) + tidyquant
+    -   FMP: Income statements, balance sheets, shares outstanding (as-reported), profiles (free tier: 250 calls/day)
+    -   Alpha Vantage: Fallback for tickers with incomplete FMP data (free tier: 25 calls/day)
     -   tidyquant: Stock prices (Yahoo Finance - still works)
+    -   Persistent file cache in `data/financial_cache/` (per-ticker RDS files)
 -   **Scoring Approach:** V1 (Sequential) - each agent called independently
 -   **Cross-Validation:** Config-driven via `config.yml` (see Phase 4 section)
 -   **HITL Mode:** Yes - pipeline pauses at validation steps for manual review
