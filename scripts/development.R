@@ -36,7 +36,6 @@ tar_load(gemini_llm)
 
 gemini_llm_clone <- gemini_llm
 
-gemini_llm_clone$register_tool(ellmer::google_tool_web_search())
 gemini_llm_clone$get_tools()
 
 gemini_llm_clone$chat(
@@ -57,3 +56,36 @@ gemini_llm_clone_mini$invoke(
 
 all_company_scores |>
   select(scoring_status)
+
+
+# test -------------------------------------------------------------------
+
+tar_load(company_universe_final)
+company_universe_final
+
+
+cached_tickers_raw <-
+  list.files(here::here("data", "financial_cache"))
+cached_tickers_filtered <-
+  cached_tickers_raw |>
+  stringr::str_subset(pattern = "av_")
+cached_tickers <-
+  cached_tickers_filtered |>
+  stringr::str_remove_all(pattern = "av_|fmp_|.rds")
+
+# Check all cache
+map(
+  .x = cached_tickers_filtered,
+  .f = ~ readr::read_rds(here::here(paste0("data/financial_cache/", .x)))
+)
+
+tar_load(company_universe_raw)
+
+readr::read_rds("data/financial_cache/av_DELL.rds")
+
+
+company_universe_final
+
+tar_load(company_universe_backfilled)
+company_universe_backfilled |>
+  dplyr::count(data_quality, data_source)

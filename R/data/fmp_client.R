@@ -199,6 +199,72 @@ fmp_get_profile <- function(symbol) {
   tibble::as_tibble(data)
 }
 
+#' Fetch Shares Outstanding from FMP As-Reported Balance Sheet
+#'
+#' Uses the as-reported endpoint which includes commonStockSharesOutstanding,
+#' unlike the standardized balance-sheet-statement endpoint.
+#'
+#' @param symbol Stock ticker symbol
+#' @param limit Number of periods to fetch (default: 5)
+#' @param period "annual" or "quarter" (default: "annual")
+#' @return Tibble with fiscalYear and commonStockSharesOutstanding columns
+#' @export
+fmp_get_shares_outstanding <- function(symbol, limit = 5, period = "annual") {
+  api_key <- get_fmp_api_key()
+
+  url <- "https://financialmodelingprep.com/stable/balance-sheet-statement-as-reported"
+
+  response <- httr2::request(url) %>%
+    httr2::req_url_query(
+      symbol = symbol,
+      limit = limit,
+      period = period,
+      apikey = api_key
+    ) %>%
+    httr2::req_timeout(30) %>%
+    httr2::req_retry(max_tries = 3, backoff = ~2) %>%
+    httr2::req_error(is_error = \(resp) FALSE) %>%
+    httr2::req_perform()
+
+  status <- httr2::resp_status(response)
+  if (status != 200) {
+    if (status == 429) {
+      stop("FMP API rate limit exceeded. Please wait and try again later.")
+    }
+    stop(sprintf(
+      "FMP API error %d for %s: %s",
+      status,
+      symbol,
+      substr(httr2::resp_body_string(response), 1, 200)
+    ))
+  }
+
+  data <- httr2::resp_body_json(response)
+
+  if (length(data) == 0) {
+    stop(sprintf(
+      "No as-reported balance sheet data returned for '%s'.",
+      symbol
+    ))
+  }
+
+  # As-reported data is nested: each element has $fiscalYear and $data (list of fields)
+  result <- purrr::map_dfr(data, function(entry) {
+    shares <- entry$data$commonstocksharesoutstanding
+    if (is.null(shares)) shares <- entry$data$commonStockSharesOutstanding
+    tibble::tibble(
+      fiscalYear = entry$fiscalYear %||% NA_integer_,
+      commonStockSharesOutstanding = as.numeric(shares %||% NA_real_)
+    )
+  })
+
+  if (all(is.na(result$commonStockSharesOutstanding))) {
+    stop(sprintf("No shares outstanding field found in as-reported data for '%s'.", symbol))
+  }
+
+  result
+}
+
 #' Fetch Financial Data for a Company
 #'
 #' Convenience wrapper that fetches income statement, balance sheet, and profile
@@ -212,9 +278,19 @@ fmp_fetch_company_data <- function(symbol, years = 5) {
 
   tryCatch(
     {
+      # Fetch shares outstanding separately (non-fatal if it fails)
+      shares_outstanding <- tryCatch(
+        fmp_get_shares_outstanding(symbol, limit = years),
+        error = function(e) {
+          warning("Could not fetch shares outstanding for ", symbol, ": ", e$message)
+          NULL
+        }
+      )
+
       list(
         income_statement = fmp_get_income_statement(symbol, limit = years),
         balance_sheet = fmp_get_balance_sheet(symbol, limit = years),
+        shares_outstanding = shares_outstanding,
         profile = fmp_get_profile(symbol),
         ticker = symbol,
         fetch_date = Sys.Date()
@@ -225,6 +301,7 @@ fmp_fetch_company_data <- function(symbol, years = 5) {
       list(
         income_statement = NULL,
         balance_sheet = NULL,
+        shares_outstanding = NULL,
         profile = NULL,
         ticker = symbol,
         fetch_date = Sys.Date(),

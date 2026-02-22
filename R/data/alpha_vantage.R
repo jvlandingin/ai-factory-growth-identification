@@ -197,11 +197,19 @@ av_fetch_company_financials <- function(
   years = 3,
   api_key = Sys.getenv("AV_API_KEY")
 ) {
+  # Fetch raw data outside tryCatch so api_errors are accessible in error handler
+  av_raw <- tryCatch(
+    av_fetch_raw(ticker, api_key = api_key),
+    error = function(e) {
+      cli::cli_alert_danger(
+        "Failed to fetch Alpha Vantage data for {.val {ticker}}: {e$message}"
+      )
+      return(list(api_errors = e$message))
+    }
+  )
+
   tryCatch(
     {
-      # Fetch raw AV data
-      av_raw <- av_fetch_raw(ticker, api_key = api_key)
-
       # Normalize each statement independently
       income_statement <- av_normalize_income_statement(
         av_raw$income_statement$annualReports,
@@ -254,11 +262,14 @@ av_fetch_company_financials <- function(
       cli::cli_alert_danger(
         "Failed to fetch Alpha Vantage data for {.val {ticker}}: {e$message}"
       )
-      list(
+      result <- list(
         ticker = ticker,
         data_errors = e$message,
         fetch_date = Sys.Date()
       )
+      # Preserve api_errors so rate limit detection works downstream
+      if (length(av_raw$api_errors) > 0) result$api_errors <- av_raw$api_errors
+      result
     }
   )
 }

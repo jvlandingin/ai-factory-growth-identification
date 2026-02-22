@@ -51,14 +51,72 @@ list(
   ),
 
   tar_target(
-    name = all_agents,
-    command = create_all_agents(gemini_llm),
-    description = "Create 9 specialized agents (Market Research, Market Synthesis, Company Ingestion, Moat, Margin, Growth, Risk, Ranking, Report)"
+    name = market_research_agent,
+    command = create_market_research_agent(gemini_llm),
+    description = "Market Research Agent with web search for per-segment research briefs"
+  ),
+
+  tar_target(
+    name = market_synthesis_agent,
+    command = create_market_synthesis_agent(),
+    description = "Market Synthesis Agent (own LLM) for structuring research into JSON"
+  ),
+
+  tar_target(
+    name = company_ingestion_agent,
+    command = create_company_ingestion_agent(gemini_llm),
+    description = "Company Ingestion Agent for identifying public companies from market mapping"
+  ),
+
+  tar_target(
+    name = moat_agent,
+    command = create_moat_agent(gemini_llm),
+    description = "Moat Analysis Agent scoring competitive advantages (0-5)"
+  ),
+
+  tar_target(
+    name = margin_agent,
+    command = create_margin_agent(gemini_llm),
+    description = "Margin Analysis Agent scoring operating margin profiles (0-5)"
+  ),
+
+  tar_target(
+    name = growth_agent,
+    command = create_growth_agent(gemini_llm),
+    description = "Growth Forecast Agent projecting 3Y revenue CAGR"
+  ),
+
+  tar_target(
+    name = risk_agent,
+    command = create_risk_agent(gemini_llm),
+    description = "Risk Adjustment Agent determining risk discount (0-50%)"
+  ),
+
+  tar_target(
+    name = ranking_agent,
+    command = create_ranking_agent(gemini_llm),
+    description = "Ranking Agent computing TAFGS and Top 20 list"
+  ),
+
+  tar_target(
+    name = report_agent,
+    command = create_report_agent(gemini_llm),
+    description = "Report Generation Agent for investor-ready research reports"
   ),
 
   tar_target(
     name = lead_agent,
-    command = create_lead_agent(gemini_llm, all_agents),
+    command = create_lead_agent(gemini_llm, list(
+      market_research = market_research_agent,
+      market_synthesis = market_synthesis_agent,
+      company_ingestion = company_ingestion_agent,
+      moat = moat_agent,
+      margin = margin_agent,
+      growth = growth_agent,
+      risk = risk_agent,
+      ranking = ranking_agent,
+      report = report_agent
+    )),
     description = "Create LeadAgent orchestrator for cross-validation and agent coordination"
   ),
 
@@ -83,8 +141,8 @@ list(
   tar_target(
     name = market_mapping,
     command = run_market_mapping_agent(
-      research_agent = all_agents$market_research,
-      synthesis_agent = all_agents$market_synthesis,
+      research_agent = market_research_agent,
+      synthesis_agent = market_synthesis_agent,
       segments = ai_factory_segments
     ),
     description = "Per-segment web research (5 calls) then structured synthesis (1 call) into market analysis",
@@ -98,7 +156,7 @@ list(
   tar_target(
     name = company_universe_raw,
     command = run_company_ingestion_agent(
-      agent = all_agents$company_ingestion,
+      agent = company_ingestion_agent,
       market_mapping = market_mapping$result
     ),
     description = "Company Ingestion Agent identifies eligible public companies from market mapping"
@@ -141,7 +199,7 @@ list(
     name = moat_scores,
     command = score_all_moat(
       company_universe_final = company_universe_final,
-      moat_agent = all_agents$moat,
+      moat_agent = moat_agent,
       market_mapping = market_mapping$result,
       scoring_llm = scoring_llm
     ),
@@ -152,7 +210,7 @@ list(
     name = margin_scores,
     command = score_all_margin(
       company_universe_final = company_universe_final,
-      margin_agent = all_agents$margin,
+      margin_agent = margin_agent,
       market_mapping = market_mapping$result,
       scoring_llm = scoring_llm
     ),
@@ -163,7 +221,7 @@ list(
     name = growth_scores,
     command = score_all_growth(
       company_universe_final = company_universe_final,
-      growth_agent = all_agents$growth,
+      growth_agent = growth_agent,
       market_mapping = market_mapping$result,
       scoring_llm = scoring_llm
     ),
@@ -174,7 +232,7 @@ list(
     name = risk_scores,
     command = score_all_risk(
       company_universe_final = company_universe_final,
-      risk_agent = all_agents$risk,
+      risk_agent = risk_agent,
       market_mapping = market_mapping$result,
       scoring_llm = scoring_llm
     ),
@@ -200,8 +258,7 @@ list(
     name = validated_scores,
     command = validate_all_company_scores(
       all_company_scores = all_company_scores,
-      lead_agent = lead_agent,
-      all_agents = all_agents
+      lead_agent = lead_agent
       # checkpoints, max_iterations, rescore_on_flag read from config.yml
     )
   ),

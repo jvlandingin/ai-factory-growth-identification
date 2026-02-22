@@ -257,24 +257,31 @@ get_market_cap <- function(financials) {
 
   tryCatch(
     {
-      # Calculate from stock price and shares outstanding
-      # FMP income statement includes weightedAverageShsOut
-      if (
-        !is.null(financials$stock_data) && !is.null(financials$income_statement)
-      ) {
+      # Calculate from stock price and commonStockSharesOutstanding
+      # Consistent field across FMP (as-reported) and AV (balance sheet)
+      if (!is.null(financials$stock_data)) {
         # Get latest stock price
         latest_price <- financials$stock_data %>%
           dplyr::arrange(dplyr::desc(date)) %>%
           dplyr::slice(1) %>%
           dplyr::pull(adjusted)
 
-        # Get shares outstanding from most recent income statement
-        shares_outstanding <- financials$income_statement$weightedAverageShsOut[
-          1
-        ]
+        # Primary: commonStockSharesOutstanding (FMP as-reported or AV balance sheet)
+        shares_outstanding <- NULL
+        if (!is.null(financials$shares_outstanding)) {
+          shares_outstanding <- financials$shares_outstanding$commonStockSharesOutstanding[1]
+        }
+        if (is.null(shares_outstanding) || is.na(shares_outstanding)) {
+          shares_outstanding <- financials$balance_sheet$commonStockSharesOutstanding[1]
+        }
+        # Fallback: weightedAverageShsOut from FMP income statement
+        if (is.null(shares_outstanding) || is.na(shares_outstanding)) {
+          shares_outstanding <- financials$income_statement$weightedAverageShsOut[1]
+        }
 
         if (
-          !is.na(latest_price) &&
+          !is.null(shares_outstanding) &&
+            !is.na(latest_price) &&
             !is.na(shares_outstanding) &&
             shares_outstanding > 0
         ) {

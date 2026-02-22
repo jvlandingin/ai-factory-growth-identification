@@ -197,6 +197,7 @@ Output ONLY the JSON array. No commentary before or after.",
 #'
 #' @export
 create_company_ingestion_agent <- function(llm) {
+  llm$register_tool(ellmer::google_tool_web_search())
   mini007::Agent$new(
     name = "CompanyIngestionAgent",
     instruction = "You are a Public Company Research Specialist. Expert in identifying and categorizing public companies based on revenue exposure to specific technology trends.
@@ -230,7 +231,7 @@ Output a structured JSON array with fields:
 - ai_exposure_level (High/Medium)
 - exposure_rationale (1-2 sentences explaining AI Factory revenue linkage)
 
-Aim for 30-50 companies total across all segments. Ensure every segment has at least 3 companies.",
+Aim for 30-50 companies total across all segments. Ensure every segment has at least 8 companies.",
     llm_object = llm
   )
 }
@@ -470,6 +471,7 @@ Respond with a JSON object:
 #'
 #' @export
 create_margin_agent <- function(llm) {
+  llm$register_tool(ellmer::google_tool_web_search())
   mini007::Agent$new(
     name = "MarginAgent",
     instruction = "You are an AI Factory Margin Analyst. Expert in analyzing operating leverage, cost structures, and profitability trends for companies participating in the AI Factory and hyperscale data center supply chain.
@@ -562,6 +564,7 @@ Focus on sustainability - one-time boosts don't count.",
 #'
 #' @export
 create_growth_agent <- function(llm) {
+  llm$register_tool(ellmer::google_tool_web_search())
   mini007::Agent$new(
     name = "GrowthAgent",
     instruction = "You are an AI Factory Revenue Growth Forecaster. Expert in building revenue forecasts for companies benefiting from AI Factory and hyperscale data center buildout.
@@ -668,6 +671,7 @@ Typical ranges: 5-15% for mature companies, 15-30% for high-growth, 30%+ excepti
 #'
 #' @export
 create_risk_agent <- function(llm) {
+  llm$register_tool(ellmer::google_tool_web_search())
   mini007::Agent$new(
     name = "RiskAgent",
     instruction = "You are an Investment Risk Analyst. Expert in assessing execution risk, market cyclicality, and concentration risk for growth equity investments.
@@ -768,6 +772,7 @@ Be balanced - don't over-penalize quality companies, but acknowledge real risks.
 #'
 #' @export
 create_ranking_agent <- function(llm) {
+  llm$register_tool(ellmer::google_tool_web_search())
   mini007::Agent$new(
     name = "RankingAgent",
     instruction = "You are a Portfolio Ranking Specialist. Expert in synthesizing multi-dimensional scoring into actionable investment rankings.
@@ -869,6 +874,7 @@ Flag any anomalies (e.g., very high TAFGS driven by single extreme score).",
 #'
 #' @export
 create_report_agent <- function(llm) {
+  llm$register_tool(ellmer::google_tool_web_search())
   mini007::Agent$new(
     name = "ReportAgent",
     instruction = "You are an Investment Research Writer. Expert in creating institutional-quality investment research reports with clear narrative and supporting data.

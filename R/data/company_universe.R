@@ -214,6 +214,24 @@ enrich_universe_with_financials <- function(
     new_financials <- list()
   }
 
+  # Backfill shares_outstanding for cached FMP entries that don't have it
+  needs_shares <- cached_tickers[
+    purrr::map_lgl(cached_fmp[cached_tickers], ~ is.null(.x$shares_outstanding))
+  ]
+  if (length(needs_shares) > 0) {
+    cli::cli_alert_info(
+      "Backfilling shares_outstanding for {length(needs_shares)} cached FMP tickers"
+    )
+    for (tkr in needs_shares) {
+      shares <- tryCatch(
+        fmp_get_shares_outstanding(tkr, limit = years),
+        error = function(e) NULL
+      )
+      cached_fmp[[tkr]]$shares_outstanding <- shares
+      cache_write(tkr, "fmp", cached_fmp[[tkr]])
+    }
+  }
+
   # Combine cached + newly fetched data
   financials_list <- c(cached_fmp[cached_tickers], new_financials)
 
@@ -277,6 +295,11 @@ backfill_with_alpha_vantage <- function(enriched_universe, years = 3) {
   # Load cached AV data
 
   cached_av <- cache_read_all("av")
+  # Evict error entries (data_errors or rate-limit api_errors) so they get re-fetched
+  cached_av <- purrr::discard(cached_av, ~ {
+    !is.null(.x$data_errors) ||
+      (!is.null(.x$api_errors) && any(grepl("rate limit", .x$api_errors, ignore.case = TRUE)))
+  })
   cached_tickers <- intersect(names(cached_av), incomplete)
   uncached_tickers <- setdiff(incomplete, cached_tickers)
 
@@ -301,10 +324,19 @@ backfill_with_alpha_vantage <- function(enriched_universe, years = 3) {
 
   # Fetch AV data for uncached tickers only
   new_av_financials <- list()
+  rate_limited <- FALSE
   for (tkr in uncached_tickers) {
     result <- av_fetch_company_financials(tkr, years = years)
     new_av_financials[[tkr]] <- result
     cache_write(tkr, "av", result)
+
+    # Stop fetching if we hit the daily rate limit
+    all_errors <- c(result$api_errors, result$data_errors)
+    if (!is.null(all_errors) && any(grepl("rate limit", all_errors, ignore.case = TRUE))) {
+      rate_limited <- TRUE
+      cli::cli_alert_warning("AV daily rate limit reached — skipping remaining {length(uncached_tickers) - which(uncached_tickers == tkr)} tickers")
+      break
+    }
     Sys.sleep(1.5) # AV rate limit between tickers
   }
 
@@ -318,6 +350,23 @@ backfill_with_alpha_vantage <- function(enriched_universe, years = 3) {
       existing <- enriched_universe$financial_data[row_idx][[1]]
       av_financials[[tkr]]$stock_data <- existing$stock_data
       av_financials[[tkr]]$profile <- existing$profile
+    }
+  }
+
+  # Normalize AV column names to match FMP format expected by create_financial_summary
+  av_col_map <- c(
+    "totalRevenue" = "revenue",
+    "fiscalDateEnding" = "fiscalYear"
+  )
+  for (tkr in names(av_financials)) {
+    for (tbl in c("income_statement", "balance_sheet")) {
+      if (!is.null(av_financials[[tkr]][[tbl]])) {
+        nms <- names(av_financials[[tkr]][[tbl]])
+        for (i in seq_along(av_col_map)) {
+          nms[nms == names(av_col_map)[i]] <- av_col_map[i]
+        }
+        names(av_financials[[tkr]][[tbl]]) <- nms
+      }
     }
   }
 
