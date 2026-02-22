@@ -89,3 +89,14 @@ company_universe_final
 tar_load(company_universe_backfilled)
 company_universe_backfilled |>
   dplyr::count(data_quality, data_source)
+
+tar_load(company_universe_enriched)
+
+company_universe_enriched |>
+  select(financial_data) |>
+  tidyr::unnest_wider(financial_data) |>
+  select(shares_outstanding) |>
+  unnest_wider(shares_outstanding) |>
+  unnest_longer(commonStockSharesOutstanding)
+
+tar_load(company_universe_enriched)

@@ -295,10 +295,14 @@ backfill_with_alpha_vantage <- function(enriched_universe, years = 3) {
   # Load cached AV data
 
   cached_av <- cache_read_all("av")
-  # Evict error entries (data_errors or rate-limit api_errors) so they get re-fetched
+  # Evict only transient failures (rate limits, missing API key) so they get re-fetched.
+  # Keep entries where AV genuinely has no data (no api_errors = not a transient issue).
   cached_av <- purrr::discard(cached_av, ~ {
-    !is.null(.x$data_errors) ||
-      (!is.null(.x$api_errors) && any(grepl("rate limit", .x$api_errors, ignore.case = TRUE)))
+    has_api_errors <- !is.null(.x$api_errors)
+    has_data_errors <- !is.null(.x$data_errors)
+    # Transient: has api_errors (rate limit, auth issues) alongside data_errors
+    # Permanent: has data_errors but no api_errors (AV simply doesn't cover this ticker)
+    has_data_errors && has_api_errors
   })
   cached_tickers <- intersect(names(cached_av), incomplete)
   uncached_tickers <- setdiff(incomplete, cached_tickers)
