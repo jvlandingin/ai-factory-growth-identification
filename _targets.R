@@ -276,7 +276,9 @@ list(
         margin = margin_agent,
         growth = growth_agent,
         risk = risk_agent
-      )
+      ),
+      scoring_llm = scoring_llm,
+      company_universe_final = company_universe_final
       # checkpoints, max_iterations, rescore_on_flag read from config.yml
     )
   ),

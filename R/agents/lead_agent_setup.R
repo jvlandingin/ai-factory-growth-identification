@@ -216,7 +216,9 @@ run_full_validation <- function(
   max_iterations = 2,
   checkpoints = c("post_moat", "post_margin", "post_growth", "pre_ranking"),
   rescore_on_flag = FALSE,
-  all_agents = NULL
+  all_agents = NULL,
+  scoring_llm = NULL,
+  company_financials = NULL
 ) {
   validation_log <- list()
   current_scores <- company_scores
@@ -258,7 +260,9 @@ run_full_validation <- function(
             company_scores = current_scores,
             checkpoint_name = checkpoint,
             feedback = validation_result$response,
-            all_agents = all_agents
+            all_agents = all_agents,
+            scoring_llm = scoring_llm,
+            company_financials = company_financials
           )
           current_scores <- rescore_result$company_scores
 
@@ -325,7 +329,9 @@ rescore_flagged_agents <- function(
   company_scores,
   checkpoint_name,
   feedback,
-  all_agents
+  all_agents,
+  scoring_llm = NULL,
+  company_financials = NULL
 ) {
   # Map checkpoint to agent names and score column names
   checkpoint_agents <- list(
@@ -396,6 +402,44 @@ rescore_flagged_agents <- function(
     current_value <- extract_score(current_score, score_field)
     narrative <- current_score$narrative %||% "No narrative available"
 
+    # Build agent-specific financial anchor block from FMP data.
+    # Prevents agents from re-deriving financial metrics via web search,
+    # which produces inconsistent figures across rescore iterations.
+    financial_anchor_block <- if (!is.null(company_financials)) {
+      switch(
+        agent_name,
+        margin = {
+          m_pct <- company_financials$operating_margin_pct
+          yoy   <- company_financials$margin_yoy_change_bps
+          trend <- company_financials$margin_trend
+          if (!is.na(m_pct) || !is.na(yoy)) {
+            m_pct_str <- if (!is.na(m_pct)) m_pct else "N/A"
+            yoy_str   <- if (!is.na(yoy)) yoy else "N/A"
+            trend_str <- if (!is.null(trend) && !is.na(trend)) trend else "Unknown"
+            glue::glue(
+              "\n**AUTHORITATIVE FINANCIAL DATA (pre-computed from FMP — treat as ground truth, do not re-derive from web search):**\n",
+              "- Current Operating Margin: {m_pct_str}%\n",
+              "- YoY Margin Change: {yoy_str} bps\n",
+              "- 3-Year Margin Trend: {trend_str}\n\n"
+            )
+          } else ""
+        },
+        growth = {
+          hist  <- company_financials$revenue_cagr_3y
+          trend <- company_financials$revenue_trend
+          if (!is.na(hist)) {
+            trend_str <- if (!is.null(trend) && !is.na(trend)) trend else "Unknown"
+            glue::glue(
+              "\n**AUTHORITATIVE FINANCIAL DATA (pre-computed from FMP — treat as ground truth, do not re-derive from web search):**\n",
+              "- Historical 3Y Revenue CAGR: {hist}%\n",
+              "- Revenue Trend: {trend_str}\n\n"
+            )
+          } else ""
+        },
+        ""  # moat/risk: no FMP anchor needed
+      )
+    } else ""
+
     # Build targeted rescore prompt
     rescore_prompt <- glue::glue(
       "
@@ -406,7 +450,7 @@ You previously scored this company. A cross-validation review has flagged a pote
 **Your previous score:**
 - {score_field}: {current_value}
 - Narrative: {narrative}
-
+{financial_anchor_block}
 **Validation feedback:**
 {feedback}
 
@@ -418,11 +462,24 @@ Respond with the SAME JSON format as your original assessment.
       "
     )
 
-    # Re-invoke the agent
+    # Map agent names to type specs for two-pass structured extraction
+    type_spec_map <- list(
+      moat   = moat_type_spec(),
+      margin = margin_type_spec(),
+      growth = growth_type_spec(),
+      risk   = risk_type_spec()
+    )
+
+    # Re-invoke the agent (two-pass: prose → structured extraction via scoring_llm)
     rescore_result <- tryCatch(
       {
         response <- agent$invoke(rescore_prompt)
-        parsed <- parse_agent_json_response(response, agent_name)
+        type_spec <- type_spec_map[[agent_name]]
+        parsed <- if (!is.null(scoring_llm) && !is.null(type_spec)) {
+          extract_structured(response, type_spec, agent_name, scoring_llm)
+        } else {
+          parse_agent_json_response(response, agent_name)
+        }
         new_value <- extract_score(parsed, score_field)
         message(glue::glue(
           "  {agent_name}: {score_field} {current_value} -> {new_value}"

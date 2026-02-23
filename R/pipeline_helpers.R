@@ -922,7 +922,9 @@ validate_all_company_scores <- function(
   all_agents = NULL,
   checkpoints = NULL,
   max_iterations = NULL,
-  rescore_on_flag = NULL
+  rescore_on_flag = NULL,
+  scoring_llm = NULL,
+  company_universe_final = NULL
 ) {
   # Read validation settings from config, with safe defaults
   cfg <- tryCatch(config::get(), error = function(e) list())
@@ -976,6 +978,13 @@ validate_all_company_scores <- function(
 
       company_scores <- scorable[i, ]
 
+      # Look up FMP financial data for this company (used to anchor rescore prompts)
+      company_financials <- NULL
+      if (!is.null(company_universe_final)) {
+        idx <- which(company_universe_final$company_name == company_name)
+        if (length(idx) > 0) company_financials <- company_universe_final[idx[1], ]
+      }
+
       # Reset critic conversation to avoid ellmer turn validation errors
       # from accumulated web search grounding metadata across companies
       critic_agent$reset_conversation_history()
@@ -989,7 +998,9 @@ validate_all_company_scores <- function(
           max_iterations = max_iterations,
           checkpoints = checkpoints,
           rescore_on_flag = rescore_on_flag,
-          all_agents = all_agents
+          all_agents = all_agents,
+          scoring_llm = scoring_llm,
+          company_financials = company_financials
         ),
         error = function(e) {
           warning(glue::glue(
