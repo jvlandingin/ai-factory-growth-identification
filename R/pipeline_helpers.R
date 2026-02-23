@@ -44,19 +44,39 @@ normalize_segment_name <- function(segment_name) {
     is.na(segment_name) ~ NA_character_,
 
     # Compute / Servers
-    grepl("compute|gpu|processor|chip|semiconductor|accelerat|asic|tpu|server", segment_lower, ignore.case = TRUE) ~ "Compute / Servers",
+    grepl(
+      "compute|gpu|processor|chip|semiconductor|accelerat|asic|tpu|server",
+      segment_lower,
+      ignore.case = TRUE
+    ) ~ "Compute / Servers",
 
     # Networking (match before "infrastructure" to avoid false positives)
-    grepl("network|ethernet|nvlink|infiniband|interconnect|optical", segment_lower, ignore.case = TRUE) ~ "Networking",
+    grepl(
+      "network|ethernet|nvlink|infiniband|interconnect|optical",
+      segment_lower,
+      ignore.case = TRUE
+    ) ~ "Networking",
 
     # Cooling Systems (match before "power" to separate power & cooling)
-    grepl("cool|thermal|hvac|chiller|crah|immersion", segment_lower, ignore.case = TRUE) ~ "Cooling Systems",
+    grepl(
+      "cool|thermal|hvac|chiller|crah|immersion",
+      segment_lower,
+      ignore.case = TRUE
+    ) ~ "Cooling Systems",
 
     # Power Infrastructure
-    grepl("power|ups|generator|turbine|switchgear|pdu|busway|electrical|transformer", segment_lower, ignore.case = TRUE) ~ "Power Infrastructure",
+    grepl(
+      "power|ups|generator|turbine|switchgear|pdu|busway|electrical|transformer",
+      segment_lower,
+      ignore.case = TRUE
+    ) ~ "Power Infrastructure",
 
     # Engineering & Construction
-    grepl("construction|engineering|facilit|infrastructure|data.?center|real.?estate|commissioning", segment_lower, ignore.case = TRUE) ~ "Engineering & Construction",
+    grepl(
+      "construction|engineering|facilit|infrastructure|data.?center|real.?estate|commissioning",
+      segment_lower,
+      ignore.case = TRUE
+    ) ~ "Engineering & Construction",
 
     # Default: return original (with trimmed whitespace)
     TRUE ~ trimws(segment_name)
@@ -198,8 +218,10 @@ score_single_company <- function(company_row, all_agents, market_mapping) {
     dplyr::first()
 
   if (is.na(segment_cagr) || length(segment_cagr) == 0) {
-    segment_cagr <- 20  # Default fallback
-    warning(glue::glue("No segment CAGR found for '{segment}' (normalized: '{normalized_segment}'). Using default 20%. Available segments: {paste(unique(market_mapping$segment_name), collapse = ', ')}"))
+    segment_cagr <- 20 # Default fallback
+    warning(glue::glue(
+      "No segment CAGR found for '{segment}' (normalized: '{normalized_segment}'). Using default 20%. Available segments: {paste(unique(market_mapping$segment_name), collapse = ', ')}"
+    ))
   }
 
   # 1. Run Moat Agent
@@ -443,13 +465,15 @@ score_all_companies <- function(
 
   if (parallel) {
     # Parallel execution (use with caution - respect API rate limits)
-    warning("Parallel scoring enabled. Ensure your LLM provider supports concurrent requests.")
+    warning(
+      "Parallel scoring enabled. Ensure your LLM provider supports concurrent requests."
+    )
 
     all_scores <- company_universe_final %>%
       dplyr::group_by(dplyr::row_number()) %>%
       dplyr::group_split() %>%
       purrr::map_dfr(
-        ~score_single_company(., all_agents, market_mapping),
+        ~ score_single_company(., all_agents, market_mapping),
         .progress = "Scoring companies"
       )
   } else {
@@ -469,15 +493,19 @@ score_all_companies <- function(
   n_partial <- sum(all_scores$scoring_status == "partial")
   n_failed <- sum(all_scores$scoring_status == "failed")
 
-  message(glue::glue("
+  message(glue::glue(
+    "
 Scoring complete!
 - Success: {n_success}/{n_companies}
 - Partial: {n_partial}/{n_companies}
 - Failed: {n_failed}/{n_companies}
-  "))
+  "
+  ))
 
   if (n_failed > 0) {
-    warning(glue::glue("{n_failed} companies failed scoring. Review scoring_errors column."))
+    warning(glue::glue(
+      "{n_failed} companies failed scoring. Review scoring_errors column."
+    ))
   }
 
   return(all_scores)
@@ -499,7 +527,9 @@ get_segment_cagr <- function(segment, market_mapping) {
     dplyr::first()
 
   if (is.na(cagr) || length(cagr) == 0) {
-    warning(glue::glue("No segment CAGR found for '{segment}'. Using default 20%."))
+    warning(glue::glue(
+      "No segment CAGR found for '{segment}'. Using default 20%."
+    ))
     cagr <- 20
   }
   cagr
@@ -513,7 +543,12 @@ get_segment_cagr <- function(segment, market_mapping) {
 #' @param scoring_llm LLM for structured extraction (from create_scoring_llm())
 #' @return Tibble with company_name, ticker, segment, moat_score (list column), moat_status
 #' @export
-score_all_moat <- function(company_universe_final, moat_agent, market_mapping, scoring_llm) {
+score_all_moat <- function(
+  company_universe_final,
+  moat_agent,
+  market_mapping,
+  scoring_llm
+) {
   n <- nrow(company_universe_final)
   message(glue::glue("Scoring moat for {n} companies..."))
 
@@ -532,8 +567,14 @@ score_all_moat <- function(company_universe_final, moat_agent, market_mapping, s
         )
       },
       error = function(e) {
-        warning(glue::glue("Moat scoring failed for {company_name}: {e$message}"))
-        list(overall_score = NA, narrative = "Scoring failed", error = e$message)
+        warning(glue::glue(
+          "Moat scoring failed for {company_name}: {e$message}"
+        ))
+        list(
+          overall_score = NA,
+          narrative = "Scoring failed",
+          error = e$message
+        )
       }
     )
 
@@ -544,7 +585,11 @@ score_all_moat <- function(company_universe_final, moat_agent, market_mapping, s
       ticker = company_row$ticker,
       segment = company_row$segment,
       moat_score = list(result),
-      moat_status = if (is.na(result$overall_score %||% NA)) "failed" else "success"
+      moat_status = if (is.na(result$overall_score %||% NA)) {
+        "failed"
+      } else {
+        "success"
+      }
     )
   })
 }
@@ -557,7 +602,12 @@ score_all_moat <- function(company_universe_final, moat_agent, market_mapping, s
 #' @param scoring_llm LLM for structured extraction
 #' @return Tibble with company_name, ticker, segment, margin_score (list column), margin_status
 #' @export
-score_all_margin <- function(company_universe_final, margin_agent, market_mapping, scoring_llm) {
+score_all_margin <- function(
+  company_universe_final,
+  margin_agent,
+  market_mapping,
+  scoring_llm
+) {
   n <- nrow(company_universe_final)
   message(glue::glue("Scoring margin for {n} companies..."))
 
@@ -605,7 +655,9 @@ Provide your analysis as JSON with fields:
         extract_structured(response, margin_type_spec(), "margin", scoring_llm)
       },
       error = function(e) {
-        warning(glue::glue("Margin scoring failed for {company_name}: {e$message}"))
+        warning(glue::glue(
+          "Margin scoring failed for {company_name}: {e$message}"
+        ))
         list(margin_score = NA, narrative = "Scoring failed", error = e$message)
       }
     )
@@ -617,7 +669,11 @@ Provide your analysis as JSON with fields:
       ticker = company_row$ticker,
       segment = company_row$segment,
       margin_score = list(result),
-      margin_status = if (is.na(result$margin_score %||% NA)) "failed" else "success"
+      margin_status = if (is.na(result$margin_score %||% NA)) {
+        "failed"
+      } else {
+        "success"
+      }
     )
   })
 }
@@ -630,7 +686,12 @@ Provide your analysis as JSON with fields:
 #' @param scoring_llm LLM for structured extraction
 #' @return Tibble with company_name, ticker, segment, growth_forecast (list column), growth_status
 #' @export
-score_all_growth <- function(company_universe_final, growth_agent, market_mapping, scoring_llm) {
+score_all_growth <- function(
+  company_universe_final,
+  growth_agent,
+  market_mapping,
+  scoring_llm
+) {
   n <- nrow(company_universe_final)
   message(glue::glue("Scoring growth for {n} companies..."))
 
@@ -653,7 +714,9 @@ score_all_growth <- function(company_universe_final, growth_agent, market_mappin
         )
       },
       error = function(e) {
-        warning(glue::glue("Growth scoring failed for {company_name}: {e$message}"))
+        warning(glue::glue(
+          "Growth scoring failed for {company_name}: {e$message}"
+        ))
         list(base_cagr = NA, narrative = "Scoring failed", error = e$message)
       }
     )
@@ -665,7 +728,11 @@ score_all_growth <- function(company_universe_final, growth_agent, market_mappin
       ticker = company_row$ticker,
       segment = company_row$segment,
       growth_forecast = list(result),
-      growth_status = if (is.na(result$base_cagr %||% NA)) "failed" else "success"
+      growth_status = if (is.na(result$base_cagr %||% NA)) {
+        "failed"
+      } else {
+        "success"
+      }
     )
   })
 }
@@ -678,7 +745,12 @@ score_all_growth <- function(company_universe_final, growth_agent, market_mappin
 #' @param scoring_llm LLM for structured extraction
 #' @return Tibble with company_name, ticker, segment, risk_discount (list column), risk_status
 #' @export
-score_all_risk <- function(company_universe_final, risk_agent, market_mapping, scoring_llm) {
+score_all_risk <- function(
+  company_universe_final,
+  risk_agent,
+  market_mapping,
+  scoring_llm
+) {
   n <- nrow(company_universe_final)
   message(glue::glue("Scoring risk for {n} companies..."))
 
@@ -698,8 +770,14 @@ score_all_risk <- function(company_universe_final, risk_agent, market_mapping, s
         )
       },
       error = function(e) {
-        warning(glue::glue("Risk scoring failed for {company_name}: {e$message}"))
-        list(total_discount = NA, narrative = "Scoring failed", error = e$message)
+        warning(glue::glue(
+          "Risk scoring failed for {company_name}: {e$message}"
+        ))
+        list(
+          total_discount = NA,
+          narrative = "Scoring failed",
+          error = e$message
+        )
       }
     )
 
@@ -710,7 +788,11 @@ score_all_risk <- function(company_universe_final, risk_agent, market_mapping, s
       ticker = company_row$ticker,
       segment = company_row$segment,
       risk_discount = list(result),
-      risk_status = if (is.na(result$total_discount %||% NA)) "failed" else "success"
+      risk_status = if (is.na(result$total_discount %||% NA)) {
+        "failed"
+      } else {
+        "success"
+      }
     )
   })
 }
@@ -726,22 +808,30 @@ score_all_risk <- function(company_universe_final, risk_agent, market_mapping, s
 #' @param risk_scores Tibble from score_all_risk()
 #' @return Tibble matching original all_company_scores format
 #' @export
-merge_all_scores <- function(moat_scores, margin_scores, growth_scores, risk_scores) {
+merge_all_scores <- function(
+  moat_scores,
+  margin_scores,
+  growth_scores,
+  risk_scores
+) {
   join_keys <- c("company_name", "ticker", "segment")
 
   merged <- moat_scores %>%
     dplyr::select(company_name, ticker, segment, moat_score, moat_status) %>%
     dplyr::left_join(
-      margin_scores %>% dplyr::select(company_name, ticker, margin_score, margin_status),
-      by = c("company_name", "ticker")
+      margin_scores %>%
+        dplyr::select(company_name, ticker, margin_score, margin_status),
+      by = c("company_name", "ticker", "segment")
     ) %>%
     dplyr::left_join(
-      growth_scores %>% dplyr::select(company_name, ticker, growth_forecast, growth_status),
-      by = c("company_name", "ticker")
+      growth_scores %>%
+        dplyr::select(company_name, ticker, growth_forecast, growth_status),
+      by = c("company_name", "ticker", "segment")
     ) %>%
     dplyr::left_join(
-      risk_scores %>% dplyr::select(company_name, ticker, risk_discount, risk_status),
-      by = c("company_name", "ticker")
+      risk_scores %>%
+        dplyr::select(company_name, ticker, risk_discount, risk_status),
+      by = c("company_name", "ticker", "segment")
     )
 
   # Compute scoring_status from per-dimension statuses
@@ -751,24 +841,42 @@ merge_all_scores <- function(moat_scores, margin_scores, growth_scores, risk_sco
       scoring_status = {
         statuses <- c(moat_status, margin_status, growth_status, risk_status)
         n_failed <- sum(statuses == "failed")
-        if (n_failed == 0) "success"
-        else if (n_failed == 4) "failed"
-        else "partial"
+        if (n_failed == 0) {
+          "success"
+        } else if (n_failed == 4) {
+          "failed"
+        } else {
+          "partial"
+        }
       },
       scoring_errors = list({
         errs <- list()
-        if (moat_status == "failed") errs$moat <- "Moat scoring failed"
-        if (margin_status == "failed") errs$margin <- "Margin scoring failed"
-        if (growth_status == "failed") errs$growth <- "Growth scoring failed"
-        if (risk_status == "failed") errs$risk <- "Risk scoring failed"
+        if (moat_status == "failed") {
+          errs$moat <- "Moat scoring failed"
+        }
+        if (margin_status == "failed") {
+          errs$margin <- "Margin scoring failed"
+        }
+        if (growth_status == "failed") {
+          errs$growth <- "Growth scoring failed"
+        }
+        if (risk_status == "failed") {
+          errs$risk <- "Risk scoring failed"
+        }
         errs
       })
     ) %>%
     dplyr::ungroup() %>%
     dplyr::select(
-      company_name, ticker, segment,
-      moat_score, margin_score, growth_forecast, risk_discount,
-      scoring_status, scoring_errors
+      company_name,
+      ticker,
+      segment,
+      moat_score,
+      margin_score,
+      growth_forecast,
+      risk_discount,
+      scoring_status,
+      scoring_errors
     )
 
   # Summary
@@ -777,12 +885,14 @@ merge_all_scores <- function(moat_scores, margin_scores, growth_scores, risk_sco
   n_partial <- sum(merged$scoring_status == "partial")
   n_failed <- sum(merged$scoring_status == "failed")
 
-  message(glue::glue("
+  message(glue::glue(
+    "
 Scoring complete!
 - Success: {n_success}/{n}
 - Partial: {n_partial}/{n}
 - Failed: {n_failed}/{n}
-  "))
+  "
+  ))
 
   merged
 }
@@ -829,7 +939,9 @@ validate_all_company_scores <- function(
 
   # rescore requires max_iterations > 1 to be useful
   if (rescore_on_flag && max_iterations < 2) {
-    message("Note: rescore_on_flag=TRUE but max_iterations=1. Setting max_iterations=2.")
+    message(
+      "Note: rescore_on_flag=TRUE but max_iterations=1. Setting max_iterations=2."
+    )
     max_iterations <- 2
   }
 
@@ -849,14 +961,18 @@ validate_all_company_scores <- function(
     message(glue::glue("Skipping {n_skipped} companies with failed scoring."))
   }
 
-  message(glue::glue("Starting cross-validation for {n_companies} companies..."))
+  message(glue::glue(
+    "Starting cross-validation for {n_companies} companies..."
+  ))
 
   # Run validation for each company
   validated <- purrr::map_dfr(
     seq_len(n_companies),
     function(i) {
       company_name <- scorable$company_name[i]
-      message(glue::glue("Validating company {i}/{n_companies}: {company_name}"))
+      message(glue::glue(
+        "Validating company {i}/{n_companies}: {company_name}"
+      ))
 
       company_scores <- scorable[i, ]
 
@@ -928,12 +1044,14 @@ validate_all_company_scores <- function(
   n_flagged <- sum(validated$validation_status == "flagged")
   n_skip <- sum(validated$validation_status == "skipped")
 
-  message(glue::glue("
+  message(glue::glue(
+    "
 Cross-validation complete!
 - Fully Validated: {n_validated}/{nrow(validated)}
 - Flagged for Review: {n_flagged}/{nrow(validated)}
 - Skipped (failed scoring): {n_skip}/{nrow(validated)}
-  "))
+  "
+  ))
 
   if (n_flagged > 0) {
     flagged_names <- validated %>%
