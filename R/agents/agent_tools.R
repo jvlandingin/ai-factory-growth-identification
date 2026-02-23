@@ -12,13 +12,28 @@
 moat_type_spec <- function() {
   ellmer::type_object(
     "Moat scoring output",
-    lock_in_score = ellmer::type_number("AI Factory Architectural Lock-In score 0-5"),
-    ecosystem_score = ellmer::type_number("AI Factory Ecosystem Dominance score 0-5"),
-    switching_costs_score = ellmer::type_number("AI Factory IP & Standards Influence score 0-5"),
-    scarcity_score = ellmer::type_number("AI Factory Supply Chain Bottleneck Position score 0-5"),
-    overall_score = ellmer::type_number("Average of 4 dimensions, with optional -0.5 durability adjustment"),
-    narrative = ellmer::type_string("3-4 sentences on moat in AI Factory context"),
-    key_risks = ellmer::type_array(ellmer::type_string(), "2-3 risks to AI Factory moat position")
+    lock_in_score = ellmer::type_number(
+      "AI Factory Architectural Lock-In score 0-5"
+    ),
+    ecosystem_score = ellmer::type_number(
+      "AI Factory Ecosystem Dominance score 0-5"
+    ),
+    switching_costs_score = ellmer::type_number(
+      "AI Factory IP & Standards Influence score 0-5"
+    ),
+    scarcity_score = ellmer::type_number(
+      "AI Factory Supply Chain Bottleneck Position score 0-5"
+    ),
+    overall_score = ellmer::type_number(
+      "Average of 4 dimensions, with optional -0.5 durability adjustment"
+    ),
+    narrative = ellmer::type_string(
+      "3-4 sentences on moat in AI Factory context"
+    ),
+    key_risks = ellmer::type_array(
+      ellmer::type_string(),
+      "2-3 risks to AI Factory moat position"
+    )
   )
 }
 
@@ -26,11 +41,19 @@ moat_type_spec <- function() {
 margin_type_spec <- function() {
   ellmer::type_object(
     "Margin scoring output",
-    current_margin_pct = ellmer::type_number("Current operating margin percentage"),
-    yoy_change_bps = ellmer::type_number("Year-over-year margin change in basis points"),
+    current_margin_pct = ellmer::type_number(
+      "Current operating margin percentage"
+    ),
+    yoy_change_bps = ellmer::type_number(
+      "Year-over-year margin change in basis points"
+    ),
     margin_score = ellmer::type_number("Margin score 0-5"),
-    trend_assessment = ellmer::type_string("One of: Expanding, Stable, Compressing"),
-    narrative = ellmer::type_string("2-3 sentences on margin drivers and AI Factory attribution")
+    trend_assessment = ellmer::type_string(
+      "One of: Expanding, Stable, Compressing"
+    ),
+    narrative = ellmer::type_string(
+      "2-3 sentences on margin drivers and AI Factory attribution"
+    )
   )
 }
 
@@ -39,7 +62,9 @@ growth_type_spec <- function() {
   ellmer::type_object(
     "Growth forecast output",
     historical_cagr = ellmer::type_number("Historical 3Y revenue CAGR"),
-    ai_exposure_pct = ellmer::type_number("Estimated AI exposure percentage 0-100"),
+    ai_exposure_pct = ellmer::type_number(
+      "Estimated AI exposure percentage 0-100"
+    ),
     base_cagr = ellmer::type_number("Base case 3Y CAGR forecast"),
     bull_cagr = ellmer::type_number("Bull case CAGR"),
     bear_cagr = ellmer::type_number("Bear case CAGR"),
@@ -53,11 +78,18 @@ risk_type_spec <- function() {
   ellmer::type_object(
     "Risk discount output",
     execution_risk_pct = ellmer::type_number("Execution risk percentage 0-20"),
-    cyclicality_risk_pct = ellmer::type_number("Cyclicality risk percentage 0-15"),
-    concentration_risk_pct = ellmer::type_number("Concentration risk percentage 0-15"),
+    cyclicality_risk_pct = ellmer::type_number(
+      "Cyclicality risk percentage 0-15"
+    ),
+    concentration_risk_pct = ellmer::type_number(
+      "Concentration risk percentage 0-15"
+    ),
     total_discount = ellmer::type_number("Total risk discount percentage 0-50"),
     narrative = ellmer::type_string("3-4 sentences on key risk concerns"),
-    mitigating_factors = ellmer::type_array(ellmer::type_string(), "Risk mitigating factors")
+    mitigating_factors = ellmer::type_array(
+      ellmer::type_string(),
+      "Risk mitigating factors"
+    )
   )
 }
 
@@ -72,7 +104,12 @@ risk_type_spec <- function() {
 #' @param scoring_llm ellmer chat object for structured extraction
 #' @return Parsed list matching the type spec
 #' @noRd
-extract_structured <- function(raw_response, type_spec, agent_type, scoring_llm) {
+extract_structured <- function(
+  raw_response,
+  type_spec,
+  agent_type,
+  scoring_llm
+) {
   tryCatch(
     {
       scoring_llm$chat_structured(
@@ -342,8 +379,14 @@ run_company_ingestion_agent <- function(agent, market_mapping) {
   segment_details <- paste(
     purrr::pmap_chr(
       market_mapping,
-      function(segment_name, growth_outlook, estimated_cagr,
-               market_research, key_drivers, ...) {
+      function(
+        segment_name,
+        growth_outlook,
+        estimated_cagr,
+        market_research,
+        key_drivers,
+        ...
+      ) {
         # Format key drivers
         drivers_text <- if (is.list(key_drivers)) {
           paste(
@@ -357,7 +400,9 @@ run_company_ingestion_agent <- function(agent, market_mapping) {
         }
 
         # Format TAM
-        tam_text <- if (is.list(market_research) && !is.null(market_research$tam_estimate)) {
+        tam_text <- if (
+          is.list(market_research) && !is.null(market_research$tam_estimate)
+        ) {
           market_research$tam_estimate
         } else {
           "N/A"
@@ -396,7 +441,9 @@ market_cap_tier, segment, ai_exposure_level, exposure_rationale.
   "
   )
 
-  cli::cli_alert_info("Running Company Ingestion Agent to identify eligible companies...")
+  cli::cli_alert_info(
+    "Running Company Ingestion Agent to identify eligible companies..."
+  )
   response <- agent$invoke(prompt)
 
   # Parse JSON response using helper function
@@ -462,7 +509,12 @@ market_cap_tier, segment, ai_exposure_level, exposure_rationale.
 #'   market_cap_billions, revenue_cagr_3y, revenue_trend, financial_data.
 #' @return List with parsed moat scores (from parse_agent_json_response)
 #' @export
-run_moat_agent <- function(agent, company_name, company_info, scoring_llm = NULL) {
+run_moat_agent <- function(
+  agent,
+  company_name,
+  company_info,
+  scoring_llm = NULL
+) {
   # Extract moat-relevant financial signals from raw FMP data
   financials <- company_info$financial_data[[1]]
   moat_signals <- if (!is.null(financials)) {
@@ -476,8 +528,12 @@ run_moat_agent <- function(agent, company_name, company_info, scoring_llm = NULL
   }
 
   # Format values for prompt — show "N/A" for missing
-  fmt_pct <- function(x) if (is.null(x) || is.na(x)) "N/A" else paste0(round(x, 1), "%")
-  fmt_val <- function(x) if (is.null(x) || is.na(x)) "Unknown" else as.character(x)
+  fmt_pct <- function(x) {
+    if (is.null(x) || is.na(x)) "N/A" else paste0(round(x, 1), "%")
+  }
+  fmt_val <- function(x) {
+    if (is.null(x) || is.na(x)) "Unknown" else as.character(x)
+  }
 
   prompt <- glue::glue(
     "
@@ -502,20 +558,6 @@ Use these as quantitative evidence to ground your dimension scores:
 
 Patent data and customer concentration are not available in structured form.
 Use your knowledge of {company_name}'s business and the financial signals above.
-
-## Instructions
-
-Score each dimension based on the company's moat **within the AI Factory supply chain** — not their general business moat. A strong position in an unrelated business line is irrelevant; what matters is their defensibility in AI infrastructure buildout.
-
-Score the 4 moat dimensions (0-5 each) per your system instructions.
-Provide your analysis as JSON with fields:
-- lock_in_score (0-5): AI Factory Architectural Lock-In
-- ecosystem_score (0-5): AI Factory Ecosystem Dominance
-- switching_costs_score (0-5): AI Factory IP & Standards Influence
-- scarcity_score (0-5): AI Factory Supply Chain Bottleneck Position
-- overall_score (average of 4; apply -0.5 durability adjustment if moat likely erodes within 5 years)
-- narrative (3-4 sentences on moat in AI Factory context, referencing the financial signals above where relevant)
-- key_risks (list of 2-3 risks to AI Factory moat position)
   "
   )
 
@@ -535,7 +577,12 @@ Provide your analysis as JSON with fields:
 #' @param financials Financial data from tidyquant
 #' @return List with margin score and analysis
 #' @export
-run_margin_agent <- function(agent, company_name, financials, scoring_llm = NULL) {
+run_margin_agent <- function(
+  agent,
+  company_name,
+  financials,
+  scoring_llm = NULL
+) {
   # Extract operating margin from financials
   margin_data <- extract_margin_data(financials)
 
@@ -549,16 +596,6 @@ Analyze operating margins for:
 - Current Operating Margin: {margin_data$current_margin}%
 - YoY Margin Change: {margin_data$yoy_change_bps} bps
 - 3-Year Margin Trend: {margin_data$trend}
-
-Apply the margin scoring scale (0-5) from your instructions.
-Consider margin trend adjustments (+/- 0.5).
-
-Provide your analysis as JSON with fields:
-- current_margin_pct (number)
-- yoy_change_bps (number)
-- margin_score (0-5)
-- trend_assessment (Expanding/Stable/Compressing)
-- narrative (2-3 sentences)
   "
   )
 
@@ -604,17 +641,6 @@ Forecast 3-year revenue growth (2026-2029) for:
 
 **Segment Context:**
 - AI Factory Segment CAGR: {segment_growth}%
-
-Develop base/bull/bear case forecasts following your instructions.
-
-Provide your analysis as JSON with fields:
-- historical_cagr (number)
-- ai_exposure_pct (estimated, 0-100)
-- base_cagr (number, 2026-2029 forecast)
-- bull_cagr (number)
-- bear_cagr (number)
-- narrative (3-4 sentences)
-- key_risks (list of 2-3)
   "
   )
 
@@ -635,7 +661,13 @@ Provide your analysis as JSON with fields:
 #' @param financials Financial data
 #' @return List with risk discount
 #' @export
-run_risk_agent <- function(agent, company_name, company_info, financials, scoring_llm = NULL) {
+run_risk_agent <- function(
+  agent,
+  company_name,
+  company_info,
+  financials,
+  scoring_llm = NULL
+) {
   prompt <- glue::glue(
     "
 Assess risk factors for:
@@ -644,27 +676,6 @@ Assess risk factors for:
 **AI Factory Segment:** {company_info$segment}
 **Market Cap Tier:** {company_info$market_cap_tier}
 **AI Factory Exposure:** {company_info$exposure_rationale}
-
-Focus your risk assessment on factors that could disrupt this company's **AI Factory revenue stream specifically**.
-
-Evaluate:
-1. Execution Risk (0-20%) — Can they deliver on AI Factory product roadmap?
-2. Cyclicality Risk (0-15%) — How exposed are they to AI Factory CapEx cycles and hyperscaler spending volatility?
-3. Concentration Risk (0-15%) — Customer/product concentration in AI Factory revenue
-
-Consider:
-- AI Factory spending is CapEx-driven (inherently cyclical — hyperscaler capex commitments can shift)
-- Hyperscaler customer concentration (top 5 cloud providers drive majority of AI Factory spend)
-- Technology execution risks specific to AI infrastructure (next-gen product transitions, architecture shifts)
-- Geopolitical risk (export controls on AI chips, supply chain restrictions)
-
-Provide your analysis as JSON with fields:
-- execution_risk_pct (0-20)
-- cyclicality_risk_pct (0-15)
-- concentration_risk_pct (0-15)
-- total_discount (sum, 0-50)
-- narrative (3-4 sentences focused on risks to AI Factory revenue)
-- mitigating_factors (list if any)
   "
   )
 

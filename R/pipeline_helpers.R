@@ -552,7 +552,9 @@ score_all_moat <- function(
   n <- nrow(company_universe_final)
   message(glue::glue("Scoring moat for {n} companies..."))
 
+  # n <- 3 # TEST
   purrr::map_dfr(seq_len(n), function(i) {
+    # i <- 1 # TEST
     company_row <- company_universe_final[i, ]
     company_name <- company_row$company_name
     message(glue::glue("  Moat [{i}/{n}]: {company_name}"))
@@ -819,19 +821,16 @@ merge_all_scores <- function(
   merged <- moat_scores %>%
     dplyr::select(company_name, ticker, segment, moat_score, moat_status) %>%
     dplyr::left_join(
-      margin_scores %>%
-        dplyr::select(company_name, ticker, margin_score, margin_status),
-      by = c("company_name", "ticker", "segment")
+      margin_scores,
+      by = join_keys
     ) %>%
     dplyr::left_join(
-      growth_scores %>%
-        dplyr::select(company_name, ticker, growth_forecast, growth_status),
-      by = c("company_name", "ticker", "segment")
+      growth_scores,
+      by = join_keys
     ) %>%
     dplyr::left_join(
-      risk_scores %>%
-        dplyr::select(company_name, ticker, risk_discount, risk_status),
-      by = c("company_name", "ticker", "segment")
+      risk_scores,
+      by = join_keys
     )
 
   # Compute scoring_status from per-dimension statuses

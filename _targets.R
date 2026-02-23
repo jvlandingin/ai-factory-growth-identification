@@ -106,17 +106,20 @@ list(
 
   tar_target(
     name = lead_agent,
-    command = create_lead_agent(gemini_llm, list(
-      market_research = market_research_agent,
-      market_synthesis = market_synthesis_agent,
-      company_ingestion = company_ingestion_agent,
-      moat = moat_agent,
-      margin = margin_agent,
-      growth = growth_agent,
-      risk = risk_agent,
-      ranking = ranking_agent,
-      report = report_agent
-    )),
+    command = create_lead_agent(
+      gemini_llm,
+      list(
+        market_research = market_research_agent,
+        market_synthesis = market_synthesis_agent,
+        company_ingestion = company_ingestion_agent,
+        moat = moat_agent,
+        margin = margin_agent,
+        growth = growth_agent,
+        risk = risk_agent,
+        ranking = ranking_agent,
+        report = report_agent
+      )
+    ),
     description = "Create LeadAgent orchestrator for cross-validation and agent coordination"
   ),
 
