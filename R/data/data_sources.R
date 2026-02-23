@@ -296,32 +296,19 @@ get_validation_checkpoints <- function() {
   list(
     post_moat = list(
       agents = c("moat", "growth"),
-      question = "Do the identified moat advantages (lock-in, ecosystem, switching costs, scarcity) plausibly support the growth forecast assumptions?",
-      flags = c(
-        "High growth forecast but weak moat",
-        "Strong moat but conservative growth"
-      )
+      question = "Do the identified moat advantages (lock-in, ecosystem, switching costs, scarcity) plausibly support the growth forecast assumptions?"
     ),
     post_margin = list(
       agents = c("margin", "moat"),
-      question = "Does the operating margin profile align with the pricing power and competitive advantage claims?",
-      flags = c("High margins but weak moat", "Strong moat but low margins")
+      question = "Does the operating margin profile align with the pricing power and competitive advantage claims?"
     ),
     post_growth = list(
       agents = c("growth", "risk"),
-      question = "Are the growth risks (execution, cyclicality, concentration) adequately captured in the risk discount?",
-      flags = c(
-        "Aggressive growth but low risk discount",
-        "Conservative growth but high risk discount"
-      )
+      question = "Are the growth risks (execution, cyclicality, concentration) adequately captured in the risk discount?"
     ),
     pre_ranking = list(
       agents = c("moat", "margin", "growth", "risk"),
-      question = "Are there any logical inconsistencies across the four scoring dimensions?",
-      flags = c(
-        "Conflicting narratives",
-        "Score misalignment with qualitative assessment"
-      )
+      question = "Are there any logical inconsistencies across the four scoring dimensions?"
     )
   )
 }

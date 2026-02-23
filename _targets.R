@@ -42,7 +42,7 @@ tar_source("R/pipeline_helpers.R")
 # See docs/pipeline_reference.md for detailed documentation per target
 list(
   # === STAGE 1: SETUP ===
-  # Initialize LLM, 9 specialized agents, and LeadAgent orchestrator
+  # Initialize LLM, 10 specialized agents, and LeadAgent orchestrator
 
   tar_target(
     name = gemini_llm,
@@ -105,6 +105,12 @@ list(
   ),
 
   tar_target(
+    name = critic_agent,
+    command = create_critic_agent(gemini_llm),
+    description = "Critic Agent for cross-validation consistency and fact-checking"
+  ),
+
+  tar_target(
     name = lead_agent,
     command = create_lead_agent(
       gemini_llm,
@@ -117,7 +123,8 @@ list(
         growth = growth_agent,
         risk = risk_agent,
         ranking = ranking_agent,
-        report = report_agent
+        report = report_agent,
+        critic = critic_agent
       )
     ),
     description = "Create LeadAgent orchestrator for cross-validation and agent coordination"
@@ -254,14 +261,22 @@ list(
   ),
 
   # === STAGE 5: CROSS-VALIDATION ===
-  # LeadAgent validates consistency across scoring dimensions.
+  # CriticAgent reviews scoring consistency; LeadAgent orchestrates rescoring.
   # Config-driven checkpoints and rescore behavior (see config.yml).
 
   tar_target(
     name = validated_scores,
     command = validate_all_company_scores(
-      all_company_scores = all_company_scores,
-      lead_agent = lead_agent
+      all_company_scores = all_company_scores |>
+        dplyr::filter(ticker %in% c("NVDA", "INTC")),
+      lead_agent = lead_agent,
+      critic_agent = critic_agent,
+      all_agents = list(
+        moat = moat_agent,
+        margin = margin_agent,
+        growth = growth_agent,
+        risk = risk_agent
+      )
       # checkpoints, max_iterations, rescore_on_flag read from config.yml
     )
   ),

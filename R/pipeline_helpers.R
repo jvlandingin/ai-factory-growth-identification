@@ -918,6 +918,7 @@ Scoring complete!
 validate_all_company_scores <- function(
   all_company_scores,
   lead_agent,
+  critic_agent,
   all_agents = NULL,
   checkpoints = NULL,
   max_iterations = NULL,
@@ -975,11 +976,16 @@ validate_all_company_scores <- function(
 
       company_scores <- scorable[i, ]
 
+      # Reset critic conversation to avoid ellmer turn validation errors
+      # from accumulated web search grounding metadata across companies
+      critic_agent$reset_conversation_history()
+
       # Run validation with configured checkpoints
       validation_result <- tryCatch(
         run_full_validation(
           company_scores = company_scores,
           lead_agent = lead_agent,
+          critic_agent = critic_agent,
           max_iterations = max_iterations,
           checkpoints = checkpoints,
           rescore_on_flag = rescore_on_flag,
@@ -992,7 +998,8 @@ validate_all_company_scores <- function(
           list(
             validated_scores = company_scores,
             validation_log = list(),
-            fully_validated = FALSE
+            fully_validated = FALSE,
+            validation_status = "flagged"
           )
         }
       )
@@ -1012,14 +1019,13 @@ validate_all_company_scores <- function(
         }
       }
 
+      # Use validated (possibly rescored) scores, not the original
+      validated <- validation_result$validated_scores
+
       # Attach validation metadata to company scores
-      company_scores %>%
+      validated %>%
         dplyr::mutate(
-          validation_status = ifelse(
-            validation_result$fully_validated,
-            "fully_validated",
-            "flagged"
-          ),
+          validation_status = validation_result$validation_status,
           validation_log = list(validation_result$validation_log),
           flagged_checkpoints = list(flagged)
         )
@@ -1040,6 +1046,7 @@ validate_all_company_scores <- function(
 
   # Summary
   n_validated <- sum(validated$validation_status == "fully_validated")
+  n_rescored <- sum(validated$validation_status == "validated_after_rescore")
   n_flagged <- sum(validated$validation_status == "flagged")
   n_skip <- sum(validated$validation_status == "skipped")
 
@@ -1047,7 +1054,8 @@ validate_all_company_scores <- function(
     "
 Cross-validation complete!
 - Fully Validated: {n_validated}/{nrow(validated)}
-- Flagged for Review: {n_flagged}/{nrow(validated)}
+- Validated After Rescore: {n_rescored}/{nrow(validated)}
+- Still Flagged: {n_flagged}/{nrow(validated)}
 - Skipped (failed scoring): {n_skip}/{nrow(validated)}
   "
   ))
@@ -1058,7 +1066,7 @@ Cross-validation complete!
       dplyr::pull(company_name) %>%
       paste(collapse = ", ")
     warning(glue::glue(
-      "{n_flagged} companies have validation flags: {flagged_names}. ",
+      "{n_flagged} companies still flagged after max iterations: {flagged_names}. ",
       "Review flagged_checkpoints column. Consider HITL review before ranking."
     ))
   }

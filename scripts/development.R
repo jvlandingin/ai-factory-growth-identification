@@ -100,3 +100,22 @@ company_universe_enriched |>
   unnest_longer(commonStockSharesOutstanding)
 
 tar_load(company_universe_enriched)
+
+
+# check validation -------------------------------------------------------
+
+tar_load(all_company_scores)
+tar_load(validated_scores)
+
+all_company_scores |>
+  filter(ticker == "INTC") |>
+  select(moat_score) |>
+  unnest_wider(moat_score)
+validated_scores |>
+  filter(ticker == "INTC") |>
+  select(moat_score) |>
+  unnest_wider(moat_score)
+
+validated_scores |>
+  filter(ticker == "INTC") |>
+  pull(validation_log)

@@ -91,54 +91,22 @@ create_lead_agent <- function(llm, all_agents = NULL) {
 #'
 #' @description
 #' Executes a single cross-validation checkpoint by submitting relevant scores to
-#' LeadAgent for consistency review. LeadAgent evaluates the scores against
-#' predefined red flags and returns PASS or FLAG decision.
+#' CriticAgent for consistency review. CriticAgent has domain expertise in the
+#' TAFGS framework and cross-dimensional consistency rules.
 #'
 #' @param checkpoint_name Name of checkpoint to run: "post_moat", "post_margin",
 #'   "post_growth", or "pre_ranking"
-#' @param scores Named list of scores from relevant agents. Structure depends on
-#'   checkpoint (e.g., post_moat requires moat_score and growth_forecast)
-#' @param lead_agent LeadAgent instance from create_lead_agent()
+#' @param scores Named list of scores from relevant agents
+#' @param critic_agent CriticAgent instance from create_critic_agent()
 #'
 #' @return List with validation results:
 #'   - checkpoint: Checkpoint name
 #'   - passed: Logical - TRUE if validation passed, FALSE if flagged
-#'   - response: Full text response from LeadAgent
+#'   - response: Full text response from CriticAgent
 #'   - timestamp: When validation was performed
 #'
-#' @details
-#' **Purpose:**
-#' Core validation function called during Stage 5 (Cross-Validation) of pipeline.
-#' Ensures scoring dimensions are logically consistent before proceeding to ranking.
-#'
-#' **Validation Process:**
-#' 1. Retrieves checkpoint definition from get_validation_checkpoints()
-#' 2. Builds validation prompt with scores and red flags
-#' 3. Submits to LeadAgent for evaluation
-#' 4. Parses response for PASS/FLAG decision
-#'
-#' **Red Flag Examples:**
-#' - **post_moat**: High growth (>25%) but weak moat (<2.5)
-#' - **post_margin**: High margins (>4) but weak moat (<2.5)
-#' - **post_growth**: Aggressive growth (>30%) but low risk (<15%)
-#' - **pre_ranking**: TAFGS >100 or <5 (extreme scores)
-#'
-#' **Assumptions:**
-#' - LeadAgent response contains "Decision: PASS" or "Decision: FLAG"
-#' - Red flags are indicators, not absolute rules (LeadAgent can override)
-#' - Validation feedback is actionable for agent re-scoring
-#'
-#' @examples
-#' \dontrun{
-#' scores <- list(moat_score = 2.0, growth_forecast = 30.0)
-#' result <- run_cross_validation("post_moat", scores, lead_agent)
-#' if (!result$passed) {
-#'   # Handle validation flag
-#' }
-#' }
-#'
 #' @export
-run_cross_validation <- function(checkpoint_name, scores, lead_agent) {
+run_cross_validation <- function(checkpoint_name, scores, critic_agent) {
   checkpoints <- get_validation_checkpoints()
   checkpoint <- checkpoints[[checkpoint_name]]
 
@@ -146,7 +114,8 @@ run_cross_validation <- function(checkpoint_name, scores, lead_agent) {
     stop(glue::glue("Unknown checkpoint: {checkpoint_name}"))
   }
 
-  # Build validation prompt
+  # Build validation prompt — CriticAgent already knows the red flags and
+  # consistency rules from its system instruction. We just provide the data.
   validation_prompt <- glue::glue("
 **Cross-Validation Checkpoint: {toupper(gsub('_', ' ', checkpoint_name))}**
 
@@ -156,24 +125,21 @@ Question: {checkpoint$question}
 
 **Scores to validate:**
 {build_score_summary(scores)}
-
-**Red flags to check:**
-{paste(checkpoint$flags, collapse = '\n')}
-
-**Your task:**
-1. Analyze the scores and narratives for logical consistency
-2. Check for red flags listed above
-3. Determine: PASS (consistent) or FLAG (needs review)
-4. If FLAG, provide specific feedback for agent re-assessment
-
-Respond with:
-- Decision: PASS or FLAG
-- Reasoning: 2-3 sentences explaining your decision
-- Feedback: If FLAG, specific guidance for agent revision (which agent, what to reconsider)
   ")
 
-  # Execute validation via LeadAgent
-  validation_response <- lead_agent$invoke(validation_prompt)
+  # Execute validation via CriticAgent (retry once on ellmer turn errors)
+  validation_response <- tryCatch(
+    critic_agent$invoke(validation_prompt),
+    error = function(e) {
+      if (grepl("AssistantTurn|@json", e$message)) {
+        message("  Retrying after ellmer turn error (resetting conversation)...")
+        critic_agent$reset_conversation_history()
+        critic_agent$invoke(validation_prompt)
+      } else {
+        stop(e)
+      }
+    }
+  )
 
   # Parse response
   validation_passed <- grepl("Decision:\\s*PASS", validation_response, ignore.case = TRUE)
@@ -228,65 +194,25 @@ build_score_summary <- function(scores) {
 #' Run Full Cross-Validation Workflow
 #'
 #' @description
-#' Executes all 4 cross-validation checkpoints sequentially for a single company,
-#' with iterative re-validation if flags are raised. Returns validated scores and
-#' complete validation log for audit trail.
+#' Executes cross-validation checkpoints sequentially for a single company.
+#' CriticAgent reviews scoring consistency; LeadAgent orchestrates rescoring
+#' if flags are raised.
 #'
-#' @param company_scores Tibble or list with all scores for one company (must include
-#'   moat_score, margin_score, growth_forecast, risk_discount)
-#' @param lead_agent LeadAgent instance from create_lead_agent()
-#' @param max_iterations Maximum validation iterations per checkpoint (default 2).
-#'   After max iterations, proceeds even if flagged (with warning).
+#' @param company_scores Tibble with all scores for one company
+#' @param lead_agent LeadAgent instance (orchestrates rescoring)
+#' @param critic_agent CriticAgent instance (reviews consistency)
+#' @param max_iterations Maximum validation iterations per checkpoint (default 2)
+#' @param checkpoints Character vector of checkpoint names to run
+#' @param rescore_on_flag If TRUE, re-invoke flagged scoring agents with feedback
+#' @param all_agents Named list of all scoring agents (required if rescore_on_flag=TRUE)
 #'
-#' @return List with three elements:
-#'   - validated_scores: Company scores (possibly revised during validation)
-#'   - validation_log: Named list of validation results per checkpoint/iteration
-#'   - fully_validated: Logical - TRUE if all checkpoints passed
-#'
-#' @details
-#' **Purpose:**
-#' Orchestrates the complete validation workflow for one company through all 4
-#' checkpoints. Called during Stage 5 of pipeline for each company in universe.
-#'
-#' **Checkpoint Sequence:**
-#' 1. post_moat (Moat ↔ Growth consistency)
-#' 2. post_margin (Margin ↔ Moat consistency)
-#' 3. post_growth (Growth ↔ Risk consistency)
-#' 4. pre_ranking (All 4 dimensions consistency)
-#'
-#' **Iteration Logic:**
-#' - Each checkpoint runs until PASS or max_iterations reached
-#' - If FLAG raised, logs feedback and re-validates
-#' - In full implementation, would trigger agent re-scoring
-#' - Currently logs flags and proceeds after max_iterations
-#'
-#' **HITL Integration:**
-#' Validation log can be presented to user for manual review at HITL checkpoints.
-#' Flags indicate companies requiring human judgment.
-#'
-#' **Assumptions:**
-#' - company_scores contains all 4 required scoring dimensions
-#' - 2 iterations usually sufficient for convergence
-#' - Some flags may be acceptable (not all flags are errors)
-#'
-#' @examples
-#' \dontrun{
-#' company_scores <- tibble(
-#'   moat_score = list(overall_score = 3.5),
-#'   margin_score = list(margin_score = 4.0),
-#'   growth_forecast = list(base_cagr = 20.0),
-#'   risk_discount = list(total_discount = 0.15)
-#' )
-#' validation <- run_full_validation(company_scores, lead_agent)
-#' if (!validation$fully_validated) {
-#'   # Review validation_log for flags
-#' }
-#' }
+#' @return List with validated_scores, validation_log, and fully_validated flag
 #'
 #' @export
 run_full_validation <- function(
   company_scores,
   lead_agent,
+  critic_agent,
   max_iterations = 2,
   checkpoints = c("post_moat", "post_margin", "post_growth", "pre_ranking"),
   rescore_on_flag = FALSE,
@@ -314,7 +240,7 @@ run_full_validation <- function(
       validation_result <- run_cross_validation(
         checkpoint_name = checkpoint,
         scores = relevant_scores,
-        lead_agent = lead_agent
+        critic_agent = critic_agent
       )
 
       validation_log[[glue::glue("{checkpoint}_iter{iteration}")]] <- validation_result
@@ -328,12 +254,17 @@ run_full_validation <- function(
         if (rescore_on_flag && iteration < max_iterations) {
           # Re-score the flagged agents with validation feedback
           message(glue::glue("  Re-scoring flagged agents for {checkpoint}..."))
-          current_scores <- rescore_flagged_agents(
+          rescore_result <- rescore_flagged_agents(
             company_scores = current_scores,
             checkpoint_name = checkpoint,
             feedback = validation_result$response,
             all_agents = all_agents
           )
+          current_scores <- rescore_result$company_scores
+
+          # Attach rescore log to validation entry
+          validation_log[[glue::glue("{checkpoint}_iter{iteration}")]]$rescore_log <-
+            rescore_result$rescore_log
         } else if (iteration == max_iterations) {
           warning(glue::glue(
             "{checkpoint} did not pass after {max_iterations} iterations. ",
@@ -344,10 +275,33 @@ run_full_validation <- function(
     }
   }
 
+  # Determine final outcome per checkpoint (only the last iteration matters)
+  log_names <- names(validation_log)
+  checkpoint_bases <- unique(sub("_iter\\d+$", "", log_names))
+  final_results <- purrr::map_lgl(checkpoint_bases, function(cp) {
+    # Find the highest iteration for this checkpoint
+    cp_entries <- log_names[startsWith(log_names, paste0(cp, "_iter"))]
+    last_entry <- sort(cp_entries) |> tail(1)
+    validation_log[[last_entry]]$passed
+  })
+
+  # A company that was flagged then rescored and passed is "validated_after_rescore"
+  any_flagged <- any(!purrr::map_lgl(validation_log, ~.$passed))
+  all_final_passed <- all(final_results)
+
+  final_status <- if (all_final_passed && !any_flagged) {
+    "fully_validated"
+  } else if (all_final_passed && any_flagged) {
+    "validated_after_rescore"
+  } else {
+    "flagged"
+  }
+
   list(
     validated_scores = current_scores,
     validation_log = validation_log,
-    fully_validated = all(purrr::map_lgl(validation_log, ~.$passed))
+    fully_validated = all_final_passed,
+    validation_status = final_status
   )
 }
 
@@ -398,13 +352,32 @@ rescore_flagged_agents <- function(
   )
 
   mapping <- checkpoint_agents[[checkpoint_name]]
-  if (is.null(mapping)) return(company_scores)
+  if (is.null(mapping)) return(list(company_scores = company_scores, rescore_log = list()))
 
+  rescore_log <- list()
   company_name <- company_scores$company_name
 
   # Unwrap helper for tibble list columns
   unwrap <- function(x) {
     if (is.list(x) && length(x) == 1 && is.list(x[[1]])) x[[1]] else x
+  }
+
+  # Extract score value with fallback field names (agents may use variant keys)
+  extract_score <- function(data, primary_field) {
+    if (!is.list(data)) return(data)
+    # Try primary field first
+    val <- data[[primary_field]]
+    if (!is.null(val)) return(val)
+    # Fallback aliases for known variant field names
+    aliases <- list(
+      base_cagr = c("base_case_3y_cagr_forecast", "base_cagr_forecast", "base_case_cagr"),
+      total_discount = c("total_risk_discount")
+    )
+    for (alt in aliases[[primary_field]] %||% character(0)) {
+      val <- data[[alt]]
+      if (!is.null(val)) return(val)
+    }
+    NA_real_
   }
 
   for (idx in seq_along(mapping$agents)) {
@@ -420,7 +393,7 @@ rescore_flagged_agents <- function(
 
     # Get current score for this agent
     current_score <- unwrap(company_scores[[col_name]])
-    current_value <- current_score[[score_field]]
+    current_value <- extract_score(current_score, score_field)
     narrative <- current_score$narrative %||% "No narrative available"
 
     # Build targeted rescore prompt
@@ -446,31 +419,40 @@ Respond with the SAME JSON format as your original assessment.
     )
 
     # Re-invoke the agent
-    new_score <- tryCatch(
+    rescore_result <- tryCatch(
       {
         response <- agent$invoke(rescore_prompt)
         parsed <- parse_agent_json_response(response, agent_name)
+        new_value <- extract_score(parsed, score_field)
         message(glue::glue(
-          "  {agent_name}: {score_field} {current_value} -> {parsed[[score_field]]}"
+          "  {agent_name}: {score_field} {current_value} -> {new_value}"
         ))
-        parsed
+        list(new_score = parsed, raw_response = response, rescored = TRUE)
       },
       error = function(e) {
         warning(glue::glue(
           "Rescore failed for {agent_name} on {company_name}: {e$message}. Keeping original."
         ))
-        current_score
+        list(new_score = current_score, raw_response = e$message, rescored = FALSE)
       }
     )
 
     # Update the score in company_scores
-    company_scores[[col_name]] <- list(new_score)
+    company_scores[[col_name]] <- list(rescore_result$new_score)
+
+    # Track rescore in log
+    rescore_log[[agent_name]] <- list(
+      previous_value = current_value,
+      new_value = extract_score(rescore_result$new_score, score_field),
+      raw_response = rescore_result$raw_response,
+      rescored = rescore_result$rescored
+    )
 
     # Rate limiting between agent calls
     Sys.sleep(2)
   }
 
-  company_scores
+  list(company_scores = company_scores, rescore_log = rescore_log)
 }
 
 #' Extract Relevant Scores for Checkpoint
@@ -582,10 +564,21 @@ calculate_tafgs_preview <- function(scores) {
   growth_data <- unwrap(scores$growth_forecast)
   risk_data <- unwrap(scores$risk_discount)
 
-  moat <- if (is.list(moat_data)) moat_data$overall_score else moat_data
-  margin <- if (is.list(margin_data)) margin_data$margin_score else margin_data
-  growth <- if (is.list(growth_data)) growth_data$base_cagr else growth_data
-  risk <- if (is.list(risk_data)) risk_data$total_discount else risk_data
+  # Extract scores with fallback field names (agents may use variant keys)
+  extract_field <- function(data, ...) {
+    if (!is.list(data)) return(data)
+    for (field in c(...)) {
+      val <- data[[field]]
+      if (!is.null(val)) return(val)
+    }
+    NA_real_
+  }
+
+  moat <- extract_field(moat_data, "overall_score")
+  margin <- extract_field(margin_data, "margin_score")
+  growth <- extract_field(growth_data, "base_cagr", "base_case_3y_cagr_forecast",
+                          "base_cagr_forecast", "base_case_cagr")
+  risk <- extract_field(risk_data, "total_discount", "total_risk_discount")
 
   # Handle risk as percentage (0-50) vs decimal (0-0.50)
   if (!is.null(risk) && !is.na(risk) && risk > 1) risk <- risk / 100
