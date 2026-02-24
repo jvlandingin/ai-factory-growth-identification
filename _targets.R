@@ -267,8 +267,7 @@ list(
   tar_target(
     name = validated_scores,
     command = validate_all_company_scores(
-      all_company_scores = all_company_scores |>
-        dplyr::filter(ticker %in% c("NVDA", "INTC")),
+      all_company_scores = all_company_scores,
       lead_agent = lead_agent,
       critic_agent = critic_agent,
       all_agents = list(
