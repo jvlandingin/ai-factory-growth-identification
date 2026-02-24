@@ -1,0 +1,4 @@
+- source: ai_factory_report.qmd
+  quarto-pub:
+    - id: 7b8a85b7-655d-4f4a-8971-59599b8fb7ed
+      url: 'https://jvland.quarto.pub/ai-factory-growth-equity-report'

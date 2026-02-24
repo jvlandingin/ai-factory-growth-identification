@@ -5,28 +5,39 @@ Detailed documentation for the 7-stage `targets` pipeline. For code, see [`_targ
 ## Quick Reference
 
 | \# | Target | Stage | Uses LLM? | Description |
-|---------------|---------------|---------------|---------------|---------------|
+|---|--------|-------|-----------|-------------|
 | 1 | `gemini_llm` | 1 - Setup | -- | Initialize Google Gemini LLM instance via ellmer |
-| 2 | `all_agents` | 1 - Setup | -- | Create 9 specialized agents (Market Research, Market Synthesis, Company Ingestion, Moat, Margin, Growth, Risk, Ranking, Report) |
+| 2a | `market_research_agent` | 1 - Setup | -- | Market Research Agent with web search for per-segment research briefs |
+| 2b | `market_synthesis_agent` | 1 - Setup | -- | Market Synthesis Agent (own LLM) for structuring research into JSON |
+| 2c | `company_ingestion_agent` | 1 - Setup | -- | Company Ingestion Agent for identifying public companies from market mapping |
+| 2d | `moat_agent` | 1 - Setup | -- | Moat Analysis Agent scoring competitive advantages (0-5) |
+| 2e | `margin_agent` | 1 - Setup | -- | Margin Analysis Agent scoring operating margin profiles (0-5) |
+| 2f | `growth_agent` | 1 - Setup | -- | Growth Forecast Agent projecting 3Y revenue CAGR |
+| 2g | `risk_agent` | 1 - Setup | -- | Risk Adjustment Agent determining risk discount (0-50%) |
+| 2h | `ranking_agent` | 1 - Setup | -- | Ranking Agent computing TAFGS and Top 20 list |
+| 2i | `report_agent` | 1 - Setup | -- | Report Generation Agent for investor-ready research reports |
+| 2j | `critic_agent` | 1 - Setup | -- | Critic Agent for cross-validation consistency and fact-checking |
 | 3 | `lead_agent` | 1 - Setup | -- | Create LeadAgent orchestrator for cross-validation and agent coordination |
-| 4 | `ai_factory_segments` | 2 - Market Mapping | No | Define 5 AI Factory value chain segments from Stargate reference data with TAM allocations |
-| 5 | `market_mapping` | 2 - Market Mapping | Yes (6 calls) | Per-segment web research (5 calls) then structured synthesis (1 call) into market analysis |
-| 6 | `company_universe_raw` | 3 - Company Universe | Yes (1 call) | Company Ingestion Agent identifies eligible public companies from market mapping |
-| 7 | `company_universe_enriched` | 3 - Company Universe | No | Fetch 3 years of financial data from FMP API |
-| 8 | `company_universe_backfilled` | 3 - Company Universe | No | Backfill incomplete FMP tickers with Alpha Vantage data |
-| 9 | `company_universe_final` | 3 - Company Universe | No | Filter to companies with complete data and min \$500M market cap |
-| 10a | `scoring_llm` | 1 - Setup | -- | Clean LLM (no web search, 32K tokens) for structured output extraction |
-| 10b | `moat_scores` | 4 - Scoring | Yes (1/company) | Moat scoring (0-5) for all companies via MoatAgent |
-| 10c | `margin_scores` | 4 - Scoring | Yes (1/company) | Margin scoring (0-5) for all companies via MarginAgent |
-| 10d | `growth_scores` | 4 - Scoring | Yes (1/company) | Growth CAGR forecasting for all companies via GrowthAgent |
-| 10e | `risk_scores` | 4 - Scoring | Yes (1/company) | Risk discount (0-50%) for all companies via RiskAgent |
-| 10f | `all_company_scores` | 4 - Scoring | No | Merge 4 scoring dimensions into unified company scores |
-| 11 | `validated_scores` | 5 - Cross-Validation | Yes (1-4/company) | LeadAgent validates logical consistency across scoring dimensions |
-| 12 | `all_tafgs_scores` | 6 - Ranking | No | Extract numeric scores and compute TAFGS |
-| 13 | `ranked_companies` | 6 - Ranking | No | Sort by TAFGS descending, assign rank and tier |
-| 14 | `tafgs_summary` | 6 - Ranking | No | Top 20 summary table with key metrics |
-| 15 | `anomaly_report` | 6 - Ranking | No | Flag outliers (e.g., high growth but low moat) |
-| 16 | `final_report` | 7 - Reporting | No | Package all outputs into single deliverable |
+| 4 | `scoring_llm` | 1 - Setup | -- | Clean LLM (no web search, 32K tokens) for structured output extraction |
+| 5 | `ai_factory_segments` | 2 - Market Mapping | No | Define 5 AI Factory value chain segments from Stargate reference data with TAM allocations |
+| 6 | `market_mapping` | 2 - Market Mapping | Yes (6 calls) | Per-segment web research (5 calls) then structured synthesis (1 call) into market analysis |
+| 7 | `company_universe_raw` | 3 - Company Universe | Yes (1 call) | Company Ingestion Agent identifies eligible public companies from market mapping |
+| 8 | `company_universe_enriched` | 3 - Company Universe | No | Fetch 3 years of financial data from FMP API |
+| 9 | `company_universe_backfilled` | 3 - Company Universe | No | Backfill incomplete FMP tickers with Alpha Vantage data |
+| 10 | `company_universe_final` | 3 - Company Universe | No | Filter to companies with complete data and min \$500M market cap |
+| 11a | `moat_scores` | 4 - Scoring | Yes (1/company) | Moat scoring (0-5) for all companies via MoatAgent |
+| 11b | `margin_scores` | 4 - Scoring | Yes (1/company) | Margin scoring (0-5) for all companies via MarginAgent |
+| 11c | `growth_scores` | 4 - Scoring | Yes (1/company) | Growth CAGR forecasting for all companies via GrowthAgent |
+| 11d | `risk_scores` | 4 - Scoring | Yes (1/company) | Risk discount (0-50%) for all companies via RiskAgent |
+| 11e | `all_company_scores` | 4 - Scoring | No | Merge 4 scoring dimensions into unified company scores |
+| 12 | `validated_scores` | 5 - Cross-Validation | Yes (1-4/company) | CriticAgent validates logical consistency; LeadAgent orchestrates rescoring |
+| 13 | `all_tafgs_scores` | 6 - Ranking | No | Extract numeric scores and compute TAFGS |
+| 14 | `ranked_companies` | 6 - Ranking | No | Sort by TAFGS descending, assign rank and tier |
+| 15 | `tafgs_summary` | 6 - Ranking | No | Top 20 summary table with key metrics |
+| 16 | `anomaly_report` | 6 - Ranking | No | Flag outliers (e.g., high growth but low moat) |
+| 17 | `final_report` | 7 - Reporting | No | Package all outputs into structured list (HITL checkpoint) |
+| 18 | `report_narratives` | 7 - Reporting | Yes (6 calls) | Executive summary + 5 Tier 1 company profiles via ReportAgent |
+| 19 | `ai_factory_report` | 7 - Reporting | No | Render hybrid Quarto HTML report with charts, tables, and LLM narratives |
 
 ------------------------------------------------------------------------
 
@@ -34,7 +45,7 @@ Detailed documentation for the 7-stage `targets` pipeline. For code, see [`_targ
 
 **Purpose:** Initialize the LLM provider and multi-agent system.
 
-**Targets:** `gemini_llm`, `all_agents`, `lead_agent`
+**Targets:** `gemini_llm`, 10 individual agent targets, `lead_agent`, `scoring_llm`
 
 ### Why LLM?
 
@@ -44,11 +55,13 @@ Detailed documentation for the 7-stage `targets` pipeline. For code, see [`_targ
 
 ### Targets Detail
 
-**`gemini_llm`** -- Creates a Google Gemini LLM instance via `ellmer::chat_google_gemini()`. Requires `GOOGLE_API_KEY` environment variable. Configuration (model, temperature, max_tokens) centralized in `create_llm_config()` in `R/data/data_sources.R`.
+**`gemini_llm`** -- Creates a Google Gemini LLM instance via `ellmer::chat_google_gemini()`. Requires `GOOGLE_API_KEY` environment variable. Configuration (model, temperature, max_tokens) centralized in `create_llm_config()` (called by `create_llm()`) in `R/data/data_sources.R`.
 
-**`all_agents`** -- Instantiates all 9 specialized agents via `create_all_agents(llm)`. Returns a named list. All agents share the same `llm` R6 object and therefore all have `google_tool_web_search()` registered (R6 reference semantics: `llm$register_tool()` mutates in place). Market Synthesis agent creates its own fresh LLM instance because it requires complex structured JSON output, which conflicts with web search grounding metadata in the streaming layer.
+**10 Agent Targets** -- Each agent is its own `tar_target` (not bundled into a single target): `market_research_agent`, `market_synthesis_agent`, `company_ingestion_agent`, `moat_agent`, `margin_agent`, `growth_agent`, `risk_agent`, `ranking_agent`, `report_agent`, `critic_agent`. All agents except Market Synthesis share the same `gemini_llm` R6 object and therefore all have `google_tool_web_search()` registered (R6 reference semantics: `llm$register_tool()` mutates in place). Market Synthesis agent creates its own fresh LLM instance because it requires complex structured JSON output, which conflicts with web search grounding metadata in the streaming layer. The CriticAgent performs cross-validation review in Stage 5, evaluating scoring consistency and fact-checking agent outputs.
 
-**`lead_agent`** -- Creates the LeadAgent orchestrator via `create_lead_agent()`. Coordinates cross-validation in Stage 5. Not included in the `all_agents` list due to its special orchestration role.
+**`lead_agent`** -- Creates the LeadAgent orchestrator via `create_lead_agent()`. Receives all 10 agents (including `critic_agent`) as a named list. Coordinates cross-validation in Stage 5 and orchestrates rescoring when enabled.
+
+**`scoring_llm`** -- A separate clean LLM instance (no web search, 32K tokens) created via `create_scoring_llm()`. Used for structured output extraction in the two-pass scoring architecture (Stage 4).
 
 ------------------------------------------------------------------------
 
@@ -92,7 +105,7 @@ Market mapping uses a two-pass architecture (Research + Synthesis) to work aroun
 
 ### Targets Detail
 
-**`ai_factory_segments`** -- Static definitions of the 5 AI Factory value chain segments derived from Stargate reference data (total $68.4B). Each segment has: name, description, spend category, Stargate cost ($M), and TAM share. Segments: Compute / Servers (71.2%, $48,750M), Networking (12.3%, $8,385M), Power Infrastructure (9.7%, $6,630M), Cooling Systems (3.1%, $2,145M), Engineering & Construction (3.7%, $2,535M).
+**`ai_factory_segments`** -- Static definitions of the 5 AI Factory value chain segments derived from Stargate reference data (total $68.4B). Each segment has: name, description, spend category, Stargate cost ($M), and TAM share. Segments: Compute / Servers (71.2%, \$48,750M), Networking (12.3%, \$8,385M), Power Infrastructure (9.7%, \$6,630M), Cooling Systems (3.1%, \$2,145M), Engineering & Construction (3.7%, \$2,535M).
 
 **`market_mapping`** -- Returns `list(result, research_conversation, synthesis_conversation)`.
 
@@ -138,26 +151,25 @@ The Company Ingestion Agent receives market mapping context (segment TAM, growth
 
 Per-ticker RDS files accumulate across pipeline runs to avoid redundant API calls. Cache files are keyed as `{source}_{ticker}.rds` (e.g., `fmp_NVDA.rds`, `av_DELL.rds`).
 
-**Cache eviction rules:**
-- **FMP:** Cached permanently. FMP errors indicate genuine lack of coverage (not transient), so re-fetching would waste API calls. Exception: cached FMP entries missing `shares_outstanding` are backfilled automatically on the next run.
-- **AV:** Transient failures (rate limits, auth errors) are evicted and re-fetched. Detection: entries with both `data_errors` and `api_errors` are treated as transient. Entries with `data_errors` only (no `api_errors`) are treated as permanent "no coverage" and kept cached.
-- **AV rate limit early stop:** If the first AV fetch in a run returns a rate limit error, remaining tickers are skipped to avoid wasting API calls. The daily limit is 12 tickers per run (24 API calls, under the 25/day free limit).
+**Cache eviction rules:** - **FMP:** Cached permanently. FMP errors indicate genuine lack of coverage (not transient), so re-fetching would waste API calls. Exception: cached FMP entries missing `shares_outstanding` are backfilled automatically on the next run. - **AV:** Transient failures (rate limits, auth errors) are evicted and re-fetched. Detection: entries with both `data_errors` and `api_errors` are treated as transient. Entries with `data_errors` only (no `api_errors`) are treated as permanent "no coverage" and kept cached. - **AV rate limit early stop:** If the first AV fetch in a run returns a rate limit error, remaining tickers are skipped to avoid wasting API calls. The daily limit is 12 tickers per run (24 API calls, under the 25/day free limit).
 
 ### Market Cap Calculation
 
-Both FMP and AV use `commonStockSharesOutstanding` for consistent market cap calculation:
-- **FMP:** Fetched from the `balance-sheet-statement-as-reported` endpoint (the standardized endpoint does not include this field). Stored as `shares_outstanding` tibble in `financial_data`.
-- **AV:** Available directly in the balance sheet data.
-- **Fallback chain:** `shares_outstanding$commonStockSharesOutstanding` → `balance_sheet$commonStockSharesOutstanding` → `income_statement$weightedAverageShsOut` → `profile$marketCap`.
+Both FMP and AV use `commonStockSharesOutstanding` for consistent market cap calculation: - **FMP:** Fetched from the `balance-sheet-statement-as-reported` endpoint (the standardized endpoint does not include this field). Stored as `shares_outstanding` tibble in `financial_data`. - **AV:** Available directly in the balance sheet data. - **Fallback chain:** `shares_outstanding$commonStockSharesOutstanding` → `balance_sheet$commonStockSharesOutstanding` → `income_statement$weightedAverageShsOut` → `profile$marketCap`. Steps 1-3 multiply shares by latest stock price to compute market cap; step 4 uses the profile's stored `marketCap` directly (divided by 1e9 for billions).
 
-### AV-to-FMP Field Normalization
+### AV Field Normalization
 
-AV data uses different column names than FMP. Before downstream processing, AV columns are renamed to match FMP schema:
-- `totalRevenue` → `revenue`
-- `fiscalDateEnding` → `fiscalYear`
-- `operatingIncome`, `grossProfit` — same in both sources
+AV and FMP use different column names. The `av_normalize_income_statement()` function in `R/data/alpha_vantage.R` normalizes columns so both sources use a consistent schema. The rename map (FMP name → AV name):
 
-This normalization happens in `backfill_with_alpha_vantage()` before `create_financial_summary()` runs, and the renamed columns carry through into `financial_data` for downstream scoring agents.
+-   `revenue` → `totalRevenue`
+-   `costAndExpenses` → `costofGoodsAndServicesSold`
+-   `sellingGeneralAndAdministrativeExpenses` → `sellingGeneralAndAdministrative`
+-   `researchAndDevelopmentExpenses` → `researchAndDevelopment`
+-   `operatingIncome`, `grossProfit` — same in both sources
+
+Additionally, `fiscalYear` is **derived** as a new column from `fiscalDateEnding` (extracting the year portion); `fiscalDateEnding` is preserved, not renamed.
+
+This normalization happens in `backfill_with_alpha_vantage()` before `create_financial_summary()` runs, and the normalized columns carry through into `financial_data` for downstream scoring agents.
 
 ### Targets Detail
 
@@ -175,12 +187,12 @@ This normalization happens in `backfill_with_alpha_vantage()` before `create_fin
 
 **Purpose:** Run 4 specialized agents to score each company on key dimensions.
 
-**Targets:** `all_company_scores`
+**Targets:** `moat_scores`, `margin_scores`, `growth_scores`, `risk_scores`, `all_company_scores`
 
 ### Scoring Dimensions
 
 | Agent | Dimension | Scale | What It Measures |
-|-----------------|-----------------|-----------------|--------------------|
+|------------------|------------------|------------------|-------------------|
 | Moat Agent | AI Factory competitive moat | 0-5 | AI Factory Architectural Lock-In, AI Factory Ecosystem Dominance, AI Factory IP & Standards Influence, AI Factory Supply Chain Bottleneck Position (Morningstar 5-Source Taxonomy applied to AI Factory context) |
 | Margin Agent | Operating margin (AI Factory attribution) | 0-5 | Current margin level + trend, with assessment of whether margin strength is driven by AI Factory demand (pricing power, supply scarcity, AI mix shift) vs. unrelated factors |
 | Growth Agent | AI-driven revenue growth | CAGR % | 3-year forecast (2026-2029) with base/bull/bear scenarios, driven by AI Factory capex exposure, order backlog growth, hyperscaler/sovereign AI commitments, product cycle timing |
@@ -202,15 +214,22 @@ This normalization happens in `backfill_with_alpha_vantage()` before `create_fin
 
 ### Targets Detail
 
-**`all_company_scores`** -- Tibble with one row per company and list columns containing full agent outputs (scores + narratives). Columns include: `company_name`, `ticker`, `primary_segment`, `moat_score` (list), `margin_score` (list), `growth_forecast` (list), `risk_discount` (list), `scoring_status`. For the Moat Agent, `run_moat_agent()` calls `extract_moat_signals()` on the company's `financial_data` to extract gross margin %, gross margin trend (Expanding/Stable/Compressing, ±200bps), and R&D % of revenue — these are passed to the agent as quantitative context alongside qualitative moat assessment.
+**`all_company_scores`** -- Tibble with one row per company and list columns containing full agent outputs (scores + narratives). Columns include: `company_name`, `ticker`, `segment`, `moat_score` (list), `margin_score` (list), `growth_forecast` (list), `risk_discount` (list), `scoring_status`. For the Moat Agent, `run_moat_agent()` calls `extract_moat_signals()` on the company's `financial_data` to extract gross margin %, gross margin trend (Expanding/Stable/Compressing, ±200bps), and R&D % of revenue — these are passed to the agent as quantitative context alongside qualitative moat assessment.
 
 ------------------------------------------------------------------------
 
 ## Stage 5: Cross-Validation
 
-**Purpose:** Validate logical consistency across scoring dimensions via LeadAgent.
+**Purpose:** Validate logical consistency across scoring dimensions. CriticAgent performs the validation; LeadAgent orchestrates rescoring if enabled.
 
 **Targets:** `validated_scores`
+
+### Architecture
+
+Cross-validation uses a two-role design:
+
+-   **CriticAgent** (`critic_agent`) — Performs the actual validation. Receives score summaries and evaluates consistency across dimensions, checking for red flags and logical contradictions. Called via `run_cross_validation()` in `R/agents/lead_agent_setup.R`.
+-   **LeadAgent** (`lead_agent`) — Orchestrates the overall flow. When `rescore_on_flag` is enabled and CriticAgent flags an inconsistency, LeadAgent coordinates re-invocation of the relevant scoring agents with validation feedback.
 
 ### Validation Checkpoints
 
@@ -223,7 +242,7 @@ This normalization happens in `backfill_with_alpha_vantage()` before `create_fin
 
 ### Why LLM?
 
--   LeadAgent evaluates cross-dimensional consistency using reasoning
+-   CriticAgent evaluates cross-dimensional consistency using reasoning
 -   Can identify subtle inconsistencies that rule-based validation would miss (e.g., "high growth forecast but weak moat" or "strong moat but low margins")
 -   Provides actionable feedback for score refinement
 
@@ -234,15 +253,18 @@ Validation behavior is config-driven to control LLM costs:
 | Config Profile | Checkpoints | Max Iterations | Rescore on Flag | LLM calls/company |
 |---------------|---------------|---------------|---------------|---------------|
 | default        | pre_ranking | 1              | no              | 1                 |
-| development    | pre_ranking | 1              | no              | 1                 |
+| development    | pre_ranking, post_margin, post_growth, pre_ranking | 1 | no | 4 |
+| ci             | pre_ranking | 1              | no              | 1                 |
 | integration    | all 4       | 2              | yes             | 4-12              |
 | production     | all 4       | 2              | yes             | 4-12              |
+
+**Note:** The `development` profile has a duplicate `pre_ranking` entry in `config.yml` (appears both first and last). This is likely a config bug — the duplicate is harmless but should be cleaned up.
 
 When `rescore_on_flag` is enabled: checkpoint flags inconsistency --\> `rescore_flagged_agents()` re-invokes relevant agents with validation feedback --\> updated scores re-validated --\> capped by `max_iterations`.
 
 ### Targets Detail
 
-**`validated_scores`** -- Same structure as `all_company_scores` with added `validation_status` column. Companies flagged by validation are marked for HITL review.
+**`validated_scores`** -- Same structure as `all_company_scores` with added `validation_status` column. The `validate_all_company_scores()` function receives both `critic_agent` and `lead_agent` as arguments, along with the 4 scoring agents for potential rescoring. Companies flagged by validation are marked for HITL review.
 
 ------------------------------------------------------------------------
 
@@ -254,14 +276,16 @@ When `rescore_on_flag` is enabled: checkpoint flags inconsistency --\> `rescore_
 
 ### TAFGS Formula
 
-```         
+```
 TAFGS = (Moat Score x Margin Score) x Growth CAGR x (1 - Risk Discount)
 ```
+
+**Design decision:** The original project goal (`docs/project_goal.md` Section 2) defines the formula as `(Moat × Margin) × Growth` without a risk term. The implementation extends this by incorporating risk as a multiplicative discount `(1 - Risk Discount)`. The rationale: the project goal describes risk adjustments as a scoring dimension (Section 3.2: "cyclicality, customer concentration, execution") and dedicates a Risk Adjustment Agent to it (Section 4), but does not integrate risk into the formula expression. Applying risk as a multiplicative penalty ensures that two companies with identical moat, margin, and growth are differentiated by their risk profile — without this, the Risk Agent's output would be informational only and would not affect the ranking. This is a deliberate design choice, not an omission from the goal.
 
 -   **Moat Score (0-5):** Average of AI Factory Architectural Lock-In, Ecosystem Dominance, IP & Standards Influence, Supply Chain Bottleneck Position. Optional Buffett durability adjustment: −0.5 if AI Factory moat likely erodes within 5 years
 -   **Margin Score (0-5):** 40%+ --\> 5, 30-40% --\> 4, 20-30% --\> 3, 10-20% --\> 2, \<10% --\> 1
 -   **Growth CAGR:** 3-year forecast % (base case from Growth Agent)
--   **Risk Discount (0-50%):** Sum of execution + cyclicality + concentration risk
+-   **Risk Discount (0-50%):** Sum of execution (0-20%) + cyclicality (0-15%) + concentration (0-15%) risk
 
 ### Why No LLM?
 
@@ -271,7 +295,7 @@ Ranking is purely quantitative. LLM was used upstream in Stages 4-5 to generate 
 
 **`all_tafgs_scores`** -- Extracts numeric scores from validated agent outputs (list columns) into a flat tibble. Handles `total_discount` as percentage (0-50) vs decimal (0-0.50) conversion. Drops companies with any missing score component.
 
-**`ranked_companies`** -- Sorts by TAFGS descending. Adds `rank` (integer) and `tier` (Tier 1: ranks 1-5, Tier 2: 6-10, Tier 3: 11-15, Tier 4: 16-20).
+**`ranked_companies`** -- Sorts by TAFGS descending. Adds `rank` (integer) and `tier` (Tier 1: ranks 1-5, Tier 2: 6-10, Tier 3: 11-20, Outside Top 20: 21+).
 
 **`tafgs_summary`** -- Formatted Top 20 summary table with company name, ticker, segment, all score components, and TAFGS.
 
@@ -281,19 +305,35 @@ Ranking is purely quantitative. LLM was used upstream in Stages 4-5 to generate 
 
 ## Stage 7: Reporting
 
-**Purpose:** Consolidate all pipeline outputs into a final deliverable.
+**Purpose:** Generate LLM narrative sections and render a hybrid Quarto report combining structured data with investor-ready prose.
 
-**Targets:** `final_report`
+**Targets:** `final_report`, `report_narratives`, `ai_factory_report`
 
-### Why No LLM?
+### Architecture
 
-Report consolidation is purely structural. Optional future enhancement: LLM-powered Report Agent (Stage 7b) to generate natural language investment thesis and risk commentary for Top 20.
+Stage 7 uses a three-target design:
+
+1. **`final_report`** — Packages all pipeline outputs into a named R list. Acts as a HITL checkpoint before the LLM reporting calls.
+2. **`report_narratives`** — Invokes ReportAgent for 6 targeted LLM calls: one executive summary and one profile per Tier 1 company (ranks 1–5). Saves a combined data RDS for the Quarto template.
+3. **`ai_factory_report`** — Renders `reports/ai_factory_report.qmd` via `tarchetypes::tar_quarto()` into a self-contained HTML file.
+
+### Why LLM? (report_narratives only)
+
+-   Tables and charts are generated deterministically from pipeline data — no LLM needed
+-   Narrative sections (executive summary, company investment theses, risk commentary) require synthesis of multi-dimensional agent outputs into coherent prose — LLM adds genuine value here
+-   6 targeted calls keeps cost controlled vs. a single monolithic prompt that would exceed context limits and produce generic output
+
+### Isolated LLM for Reporting
+
+The Stage 1 `report_agent` target (which uses the shared `gemini_llm`) is **not used** in Stage 7. Instead, `report_narratives` creates a fresh LLM via `create_report_llm()` with no web search registered. This ensures narrative output is reproducible — all current market data was already gathered in Stages 2–4.
 
 ### Targets Detail
 
-**`final_report`** -- R list containing: - `top_20`: TAFGS summary table - `anomalies`: Anomaly report - `market_mapping`: Market mapping result tibble - `research_conversation`: Market Research Agent conversation history - `synthesis_conversation`: Market Synthesis Agent conversation history - `universe_summary`: Company universe statistics - `report_date`: Date of report generation - `generated_at`: Timestamp
+**`final_report`** -- R list containing: `top_20` (TAFGS summary table), `anomalies` (anomaly report), `market_mapping` (market mapping result tibble), `research_conversation` + `synthesis_conversation` (agent conversation histories), `universe_summary` (company counts by segment/tier/exposure), `report_date`, `generated_at`.
 
-Output can be rendered into Quarto reports, exported to Excel, or consumed by downstream applications.
+**`report_narratives`** -- Calls `invoke_report_agent()` in `R/reporting/report_agent_runner.R` for 6 LLM calls. Then calls `prepare_report_data()` which serializes all pipeline data + narratives to `reports/report_data/report_data_{date}.rds` (gitignored). Returns a list with `narratives` and `report_data_path`. The `inconsistent_components` anomaly structure (which lacks a `tafgs` field) is normalized to `NA_real_` here before serialization.
+
+**`ai_factory_report`** -- Renders `reports/ai_factory_report.qmd` using `tarchetypes::tar_quarto()`. The `.qmd` receives `report_data_path` via Quarto params and reads the RDS internally. Sections: Executive Summary (LLM), Methodology, Top 20 Ranking Table, Tier 1 Profiles (LLM), Tier 2/3 Table, Portfolio Analysis (ggplot2 charts), Appendix (full scoring table, anomalies, segment definitions, glossary). Output: `reports/ai_factory_report_{date}.html` (gitignored, self-contained).
 
 ------------------------------------------------------------------------
 
@@ -302,7 +342,7 @@ Output can be rendered into Quarto reports, exported to Excel, or consumed by do
 Economic and financial frameworks used in agent design. Full bibliographic references in [`resources/economics_references/moat_frameworks_reference.md`](../resources/economics_references/moat_frameworks_reference.md).
 
 | Framework | Author | Year | Used In |
-|----------------------|-----------------|-----------------|------------------|
+|--------------------|------------------|------------------|------------------|
 | Competitive Advantage | Porter | 1985 | Moat Agent: barriers to entry, switching costs, cost leadership |
 | The Five Competitive Forces | Porter | 2008 | Moat Agent: structural industry analysis |
 | Berkshire Hathaway Annual Letters | Buffett | 1986-2007 | Moat Agent: durability test, widening/narrowing moat |

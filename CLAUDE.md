@@ -78,7 +78,6 @@ Detailed reference for the two core LLM packages lives in `.claude/skills/`:
 - `R/agents/` - Agent definitions, LeadAgent setup, execution wrappers
 - `R/data/` - LLM config, company universe, financial data fetching, caching
 - `R/scoring/` - TAFGS calculation, moat/margin/growth/risk scoring
-- `R/reporting/` - Report generation helpers
 - `data/financial_cache/` - Persistent per-ticker RDS cache (FMP + AV)
 - `reports/` - Quarto templates for output
 - `resources/` - Project goal and implementation plan docs

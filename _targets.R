@@ -22,7 +22,9 @@ tar_option_set(
     "ellmer",
     # Utilities
     "glue",
-    "jsonlite"
+    "jsonlite",
+    # Reporting
+    "quarto"
   )
 )
 
@@ -35,6 +37,7 @@ tar_source("R/data/company_universe.R")
 tar_source("R/data/financial_metrics.R")
 tar_source("R/agents/")
 tar_source("R/scoring/")
+tar_source("R/reporting/")
 tar_source("R/pipeline_helpers.R")
 
 # AI Factory Growth Equity Pipeline
@@ -137,7 +140,7 @@ list(
   ),
 
   # === STAGE 2: MARKET MAPPING (Two-Pass: Research + Synthesis) ===
-  # Decompose AI Factory ecosystem into 6 segments, research each via web
+  # Decompose AI Factory ecosystem into 5 segments, research each via web
   # search, then synthesize into structured JSON. 6 LLM calls total (5 research + 1 synthesis).
   # Scopes company universe, grounds growth forecasts, ensures current data.
 
@@ -367,8 +370,10 @@ list(
     command = identify_tafgs_anomalies(ranked_companies)
   ),
 
-  # === STAGE 7: REPORTING (No LLM) ===
-  # Package all outputs into final_report list for Quarto/Excel rendering.
+  # === STAGE 7: REPORTING (Hybrid: Quarto + LLM narratives) ===
+  # final_report packages all pipeline data (HITL checkpoint before LLM calls).
+  # report_narratives calls ReportAgent for exec summary + 5 Tier 1 profiles (6 LLM calls).
+  # ai_factory_report renders the Quarto template combining both.
 
   tar_target(
     name = final_report,
@@ -383,6 +388,48 @@ list(
         report_date = Sys.Date(),
         generated_at = Sys.time()
       )
-    }
+    },
+    description = "Package pipeline outputs into structured list (HITL checkpoint)"
+  ),
+
+  tar_target(
+    name = report_narratives,
+    command = {
+      # Fresh isolated LLM — no web search registered, for reproducible narrative output.
+      # The shared gemini_llm has web search registered by 8+ agents; using it here
+      # would make narrative text non-deterministic across runs.
+      fresh_llm <- create_report_llm()
+      fresh_report_agent <- create_report_agent(fresh_llm)
+
+      narratives <- invoke_report_agent(
+        report_agent = fresh_report_agent,
+        final_report = final_report,
+        ranked_companies = ranked_companies,
+        validated_scores = validated_scores
+      )
+
+      report_data_path <- prepare_report_data(
+        final_report = final_report,
+        ranked_companies = ranked_companies,
+        validated_scores = validated_scores,
+        report_narratives = narratives
+      )
+
+      list(
+        narratives = narratives,
+        report_data_path = report_data_path
+      )
+    },
+    description = "Generate LLM narratives (exec summary + 5 Tier 1 profiles) via ReportAgent"
+  ),
+
+  tarchetypes::tar_quarto(
+    name = ai_factory_report,
+    path = "reports/ai_factory_report.qmd",
+    extra_files = tar_read(report_narratives)$report_data_path,
+    execute_params = list(
+      report_data_path = tar_read(report_narratives)$report_data_path
+    ),
+    description = "Render hybrid Quarto report (HTML) combining LLM narratives and R charts/tables"
   )
 )

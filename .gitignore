@@ -12,3 +12,7 @@ _targets/
 
 *.pdf
 *.Rproj
+
+# Quarto report outputs (rendered HTML/PDF and data RDS)
+reports/report_data/
+reports/*.html

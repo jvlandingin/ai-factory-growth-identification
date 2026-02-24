@@ -1,0 +1,374 @@
+---
+title: "AI Factory Growth Equity Report"
+subtitle: "Top 20 Companies Positioned for AI Infrastructure Buildout"
+date: today
+format:
+  html:
+    theme: cosmo
+    toc: true
+    toc-depth: 3
+    toc-title: "Contents"
+    embed-resources: true
+    fig-width: 8
+    fig-height: 5
+    df-print: kable
+params:
+  report_data_path: "reports/report_data/report_data_latest.rds"
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+```{r setup}
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+library(knitr)
+library(purrr)
+library(glue)
+
+find_project_root <- function() {
+  dir <- getwd()
+  for (i in 1:6) {
+    if (file.exists(file.path(dir, "agentic_network_ai_factory_growth_identification.Rproj")) ||
+        file.exists(file.path(dir, "_targets.R"))) {
+      return(dir)
+    }
+    parent <- dirname(dir)
+    if (identical(parent, dir)) break
+    dir <- parent
+  }
+  getwd()
+}
+
+project_root <- find_project_root()
+data_path <- params$report_data_path
+if (!grepl("^/", data_path)) {
+  data_path <- file.path(project_root, data_path)
+}
+
+if (!file.exists(data_path)) {
+  data_dir <- file.path(project_root, "reports", "report_data")
+  candidates <- list.files(
+    data_dir,
+    pattern = "^report_data_.*\\.rds$",
+    full.names = TRUE
+  )
+  if (length(candidates) > 0) {
+    data_path <- candidates[which.max(file.info(candidates)$mtime)]
+  }
+}
+
+report_data  <- readRDS(data_path)
+top_20       <- report_data$top_20
+ranked       <- report_data$ranked_companies
+narratives   <- report_data$narratives
+market_map   <- report_data$market_mapping
+anomalies    <- report_data$anomalies
+uni_summary  <- report_data$universe_summary
+report_date  <- report_data$report_date
+```
+
+---
+
+## Executive Summary
+
+```{r exec-summary, results='asis'}
+exec_text <- narratives$executive_summary
+if (!is.null(exec_text) && nchar(exec_text) > 50) {
+  cat(exec_text)
+} else {
+  cat("_Executive summary not available._")
+}
+```
+
+---
+
+## Methodology
+
+**TAFGS Formula:**
+
+$$\text{TAFGS} = (\text{Moat Score} \times \text{Margin Score}) \times \text{Growth CAGR} \times (1 - \text{Risk Discount})$$
+
+| Component | Scale | Source | What It Measures |
+|-----------|-------|--------|-----------------|
+| Moat Score | 0–5 | MoatAgent (LLM + web search) | AI Factory architectural lock-in, ecosystem dominance, IP & standards, supply chain bottleneck |
+| Margin Score | 0–5 | MarginAgent (LLM + FMP financials) | Operating margin quality attributed to AI Factory pricing power |
+| Growth CAGR | % | GrowthAgent (LLM + segment CAGRs) | 3-year revenue CAGR forecast (2026–2029, base case) |
+| Risk Discount | 0–50% | RiskAgent (LLM) | Execution (0–20%) + cyclicality (0–15%) + concentration (0–15%) risk |
+
+**Data sources:** Financial Modeling Prep API (primary financials), Alpha Vantage (fallback for incomplete FMP coverage), tidyquant / Yahoo Finance (stock prices). LLM analysis via Google Gemini.
+
+**Cross-validation:** CriticAgent reviewed scoring consistency across dimensions before ranking. Validated against four checkpoints (post_moat, post_margin, post_growth, pre_ranking) per configuration profile.
+
+**Limitations:** Scores reflect LLM judgment at a point in time. Growth forecasts are model-generated and subject to model bias. This report is not financial advice.
+
+---
+
+## Top 20 Ranking
+
+### Summary Table
+
+```{r ranking-table}
+knitr::kable(
+  top_20,
+  caption = glue::glue("Top 20 AI Factory Growth Companies — {report_date}"),
+  digits  = 1,
+  align   = c("r", "l", "l", "l", "l", "r", "r", "r", "r", "r")
+)
+```
+
+### Tier 1: Highest Conviction (Ranks 1–5)
+
+```{r tier1-profiles, results='asis'}
+tier1 <- ranked %>% filter(rank <= 5) %>% arrange(rank)
+
+for (i in seq_len(nrow(tier1))) {
+  ticker  <- tier1$ticker[i]
+  company <- tier1$company_name[i]
+
+  # Header and score bar
+  cat(glue("\n\n#### #{tier1$rank[i]} {company} ({ticker})\n\n"))
+  cat(glue(
+    "**TAFGS {round(tier1$tafgs[i], 1)}** &nbsp;|&nbsp; ",
+    "Moat {round(tier1$moat_score[i], 2)} &nbsp;|&nbsp; ",
+    "Margin {round(tier1$margin_score[i], 2)} &nbsp;|&nbsp; ",
+    "Growth {round(tier1$growth_cagr[i], 1)}% &nbsp;|&nbsp; ",
+    "Risk {round(tier1$risk_discount[i] * 100, 1)}%\n\n"
+  ))
+
+  # LLM narrative
+  profile_text <- narratives$tier1_profiles[[ticker]]
+  if (!is.null(profile_text) && nchar(profile_text) > 50) {
+    cat(profile_text)
+  } else {
+    cat(glue("_Profile not available for {company}._"))
+  }
+  cat("\n\n---\n")
+}
+```
+
+### Tier 2 & 3: Strong Opportunities (Ranks 6–20)
+
+```{r tier2-3-table}
+tier2_3 <- ranked %>%
+  filter(rank >= 6, rank <= 20) %>%
+  arrange(rank) %>%
+  transmute(
+    Rank    = rank,
+    Tier    = tier,
+    Company = company_name,
+    Ticker  = ticker,
+    Segment = segment,
+    TAFGS   = round(tafgs, 1),
+    Moat    = round(moat_score, 2),
+    `Growth (%)` = round(growth_cagr, 1),
+    `Risk (%)` = round(risk_discount * 100, 1)
+  )
+
+knitr::kable(tier2_3, digits = 1)
+```
+
+---
+
+## Portfolio Analysis
+
+### TAFGS Score Distribution
+
+```{r tafgs-bar, fig.height=8}
+plot_data <- ranked %>%
+  filter(rank <= 20) %>%
+  arrange(rank) %>%
+  mutate(
+    label = glue("#{rank} {ticker}"),
+    label = factor(label, levels = rev(label)),
+    tier  = factor(tier, levels = c("Tier 1", "Tier 2", "Tier 3"))
+  )
+
+ggplot(plot_data, aes(x = label, y = tafgs, fill = tier)) +
+  geom_col(width = 0.7) +
+  coord_flip() +
+  scale_fill_manual(values = c(
+    "Tier 1" = "#1B4F72",
+    "Tier 2" = "#2E86C1",
+    "Tier 3" = "#85C1E9"
+  )) +
+  labs(
+    title = "TAFGS Scores \u2014 Top 20 Companies",
+    x     = NULL,
+    y     = "TAFGS",
+    fill  = NULL
+  ) +
+  theme_minimal(base_size = 12) +
+  theme(
+    legend.position = "bottom",
+    axis.text.y     = element_text(size = 9)
+  )
+```
+
+### Segment Distribution
+
+```{r segment-chart}
+seg_counts <- ranked %>%
+  filter(rank <= 20) %>%
+  count(segment, name = "Companies") %>%
+  arrange(desc(Companies))
+
+ggplot(seg_counts, aes(x = reorder(segment, Companies), y = Companies)) +
+  geom_col(fill = "#2E86C1", width = 0.65) +
+  geom_text(aes(label = Companies), hjust = -0.2, size = 4) +
+  coord_flip() +
+  expand_limits(y = max(seg_counts$Companies) * 1.15) +
+  labs(
+    title = "Top 20 Companies by AI Factory Segment",
+    x     = NULL,
+    y     = "Number of Companies"
+  ) +
+  theme_minimal(base_size = 12)
+```
+
+### Score Component Distribution
+
+```{r score-scatter}
+ranked %>%
+  filter(rank <= 20) %>%
+  mutate(tier = factor(tier, levels = c("Tier 1", "Tier 2", "Tier 3"))) %>%
+  ggplot(aes(x = moat_score, y = margin_score, size = growth_cagr,
+             color = tier, label = ticker)) +
+  geom_point(alpha = 0.75) +
+  ggrepel::geom_text_repel(size = 3, show.legend = FALSE) +
+  scale_color_manual(values = c(
+    "Tier 1" = "#1B4F72",
+    "Tier 2" = "#2E86C1",
+    "Tier 3" = "#85C1E9"
+  )) +
+  scale_size_continuous(name = "Growth CAGR (%)", range = c(3, 10)) +
+  labs(
+    title = "Moat vs. Margin — Top 20 (bubble size = Growth CAGR)",
+    x     = "Moat Score (0–5)",
+    y     = "Margin Score (0–5)",
+    color = NULL
+  ) +
+  theme_minimal(base_size = 12)
+```
+
+### Market Segment Outlook
+
+```{r market-table}
+market_display <- market_map %>%
+  arrange(desc(estimated_cagr)) %>%
+  transmute(
+    Segment         = segment_name,
+    `Growth Outlook` = growth_outlook,
+    `CAGR 2026–2029 (%)` = round(estimated_cagr, 1)
+  )
+
+knitr::kable(market_display, digits = 1)
+```
+
+### Universe Summary
+
+```{r universe-table}
+by_seg <- uni_summary$by_segment
+if (!is.null(by_seg)) {
+  knitr::kable(by_seg, col.names = c("Segment", "Companies Screened"),
+               caption = "Companies screened by segment (before quality filter)")
+}
+```
+
+---
+
+## Appendix
+
+### A — Full Scoring Table (All Ranked Companies)
+
+```{r full-table}
+full_table <- ranked %>%
+  arrange(rank) %>%
+  transmute(
+    Rank       = rank,
+    Tier       = tier,
+    Company    = company_name,
+    Ticker     = ticker,
+    Segment    = segment,
+    TAFGS      = round(tafgs, 1),
+    Moat       = round(moat_score, 2),
+    Margin     = round(margin_score, 2),
+    `Growth (%)` = round(growth_cagr, 1),
+    `Risk (%)`   = round(risk_discount * 100, 1)
+  )
+
+knitr::kable(full_table, digits = 1)
+```
+
+### B — Anomaly Flags
+
+```{r anomalies, results='asis'}
+has_anomalies <- FALSE
+
+if (length(anomalies$extreme_high) > 0) {
+  has_anomalies <- TRUE
+  cat("**Extreme High TAFGS (>100):**\n\n")
+  df <- map_dfr(anomalies$extreme_high, ~ tibble::as_tibble(.x))
+  print(knitr::kable(df))
+  cat("\n\n")
+}
+
+if (length(anomalies$extreme_low) > 0) {
+  has_anomalies <- TRUE
+  cat("**Extreme Low TAFGS (<5):**\n\n")
+  df <- map_dfr(anomalies$extreme_low, ~ tibble::as_tibble(.x))
+  print(knitr::kable(df))
+  cat("\n\n")
+}
+
+if (length(anomalies$single_driver_high) > 0) {
+  has_anomalies <- TRUE
+  cat("**Single-Driver High TAFGS (growth-driven, low quality):**\n\n")
+  df <- map_dfr(anomalies$single_driver_high, ~ tibble::as_tibble(.x))
+  print(knitr::kable(df))
+  cat("\n\n")
+}
+
+if (length(anomalies$inconsistent_components) > 0) {
+  has_anomalies <- TRUE
+  cat("**Inconsistent Components (high moat / low margin or vice versa):**\n\n")
+  # These entries have no tafgs field (normalized to NA in prepare_report_data())
+  df <- map_dfr(anomalies$inconsistent_components, ~ tibble::as_tibble(.x)) %>%
+    select(-any_of("tafgs"))
+  print(knitr::kable(df))
+  cat("\n\n")
+}
+
+if (!has_anomalies) cat("_No anomalies flagged._")
+```
+
+### C — Segment Definitions
+
+| Segment | Description | Stargate TAM Share |
+|---------|-------------|:-----------------:|
+| Compute / Servers | GPU/accelerator servers for AI training and inference | 71.2% |
+| Networking | InfiniBand, Ethernet, optical interconnects | 12.3% |
+| Power Infrastructure | UPS, generators, transformers, power distribution | 9.7% |
+| Cooling Systems | Liquid cooling, CRAH units, immersion systems | 3.1% |
+| Engineering & Construction | Data center facilities design and commissioning | 3.7% |
+
+### D — Glossary
+
+| Term | Definition |
+|------|-----------|
+| **TAFGS** | Total AI Factory Growth Score = (Moat × Margin) × Growth CAGR × (1 − Risk Discount) |
+| **Moat Score** | Competitive moat strength in AI Factory context (0–5) |
+| **Margin Score** | Operating margin quality attributed to AI Factory demand (0–5) |
+| **Growth CAGR** | 3-year revenue growth forecast (2026–2029, base case, %) |
+| **Risk Discount** | Combined execution + cyclicality + concentration risk (0–50%) |
+| **Tier 1** | Ranks 1–5: Highest conviction AI Factory growth opportunities |
+| **Tier 2** | Ranks 6–10: Strong opportunities with solid fundamentals |
+| **Tier 3** | Ranks 11–20: Attractive risk/reward at current positioning |
+| **FMP** | Financial Modeling Prep — primary financial data source |
+| **AV** | Alpha Vantage — fallback financial data source |
+
+---
+
+_Report generated `r format(Sys.time(), "%Y-%m-%d %H:%M %Z")` · AI Factory Growth Equity Pipeline_

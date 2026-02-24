@@ -824,6 +824,15 @@ Feedback: [If FLAG — specific guidance for each flagged agent on what to recon
   )
 }
 
+# NOTE: RankingAgent is dead code. The TAFGS formula, Top 20 ranking, tier
+# classification, and anomaly detection are fully implemented in R via
+# rank_companies_by_tafgs(), create_tafgs_summary_table(), and
+# identify_tafgs_anomalies() in R/scoring/tafgs_calculation.R (Stage 6).
+# This agent is retained because it is registered in create_all_agents() and
+# lead_agent. Removing it would require updating both. Safe to remove in a
+# future cleanup: delete this function, remove from create_all_agents(), and
+# remove the ranking_agent tar_target in _targets.R.
+
 #' Create Ranking Agent
 #'
 #' @description
@@ -914,6 +923,15 @@ Flag any anomalies (e.g., very high TAFGS driven by single extreme score).",
     llm_object = llm
   )
 }
+
+# NOTE: The report_agent target in Stage 1 (_targets.R) is dead code as an
+# instantiated target — it is never invoked directly in the pipeline. The
+# reporting runner (R/reporting/report_agent_runner.R) creates its OWN fresh
+# ReportAgent instance via create_report_llm() + create_report_agent() inside
+# the report_narratives target. This ensures the LLM has NO web search
+# registered (reproducible narrative output). The Stage 1 report_agent target
+# is retained to keep the lead_agent registration intact. Safe to remove in
+# a future cleanup alongside ranking_agent.
 
 #' Create Report Generation Agent
 #'
