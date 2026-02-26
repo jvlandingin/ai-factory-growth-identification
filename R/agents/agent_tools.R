@@ -6,6 +6,53 @@
 # Pass 2: chat_structured() on a clean LLM to extract structured JSON
 # This avoids the ellmer streaming bug with web search + structured output.
 
+#' Invoke an agent with a single retry for known ellmer turn errors.
+#'
+#' @param agent mini007 Agent instance
+#' @param prompt Character prompt string
+#' @param max_retries Number of retries on known ellmer errors
+#' @param retry_pattern Regex to match retryable errors
+#' @return Character response from agent$invoke()
+#' @noRd
+invoke_with_retry <- function(
+  agent,
+  prompt,
+  max_retries = 1,
+  retry_pattern = "AssistantTurn|@json"
+) {
+  last_error <- NULL
+
+  for (attempt in seq_len(max_retries + 1)) {
+    response <- tryCatch(
+      agent$invoke(prompt),
+      error = function(e) {
+        last_error <<- e
+        NULL
+      }
+    )
+
+    if (!is.null(response)) {
+      return(response)
+    }
+
+    if (is.null(last_error) || !grepl(retry_pattern, last_error$message)) {
+      break
+    }
+
+    message("  Retrying after ellmer turn error (resetting conversation)...")
+    if (!is.null(agent$reset_conversation_history) &&
+      is.function(agent$reset_conversation_history)) {
+      agent$reset_conversation_history()
+    }
+  }
+
+  if (is.null(last_error)) {
+    stop("Agent invocation failed with unknown error.")
+  }
+
+  stop(last_error)
+}
+
 # --- Structured Output Type Specs ---
 
 #' @noRd
@@ -444,7 +491,7 @@ market_cap_tier, segment, ai_exposure_level, exposure_rationale.
   cli::cli_alert_info(
     "Running Company Ingestion Agent to identify eligible companies..."
   )
-  response <- agent$invoke(prompt)
+  response <- invoke_with_retry(agent, prompt)
 
   # Parse JSON response using helper function
   parsed <- parse_agent_json_response(response, "company_ingestion")
@@ -561,7 +608,7 @@ Use your knowledge of {company_name}'s business and the financial signals above.
   "
   )
 
-  response <- agent$invoke(prompt)
+  response <- invoke_with_retry(agent, prompt)
 
   if (!is.null(scoring_llm)) {
     extract_structured(response, moat_type_spec(), "moat", scoring_llm)
@@ -599,7 +646,7 @@ Analyze operating margins for:
   "
   )
 
-  response <- agent$invoke(prompt)
+  response <- invoke_with_retry(agent, prompt)
 
   if (!is.null(scoring_llm)) {
     extract_structured(response, margin_type_spec(), "margin", scoring_llm)
@@ -644,7 +691,7 @@ Forecast 3-year revenue growth (2026-2029) for:
   "
   )
 
-  response <- agent$invoke(prompt)
+  response <- invoke_with_retry(agent, prompt)
 
   if (!is.null(scoring_llm)) {
     extract_structured(response, growth_type_spec(), "growth", scoring_llm)

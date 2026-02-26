@@ -335,13 +335,13 @@ test_that("validate_moat_score allows ±0.1 tolerance for overall", {
   expect_true(validate_moat_score(within_tolerance))
 })
 
-test_that("validate_moat_score handles boundary scores (0 and 5)", {
+test_that("validate_moat_score handles boundary scores (1 and 5)", {
   boundary_scores <- list(
     lock_in_score = 5,
-    ecosystem_score = 0,
+    ecosystem_score = 1,
     switching_costs_score = 5,
-    scarcity_score = 0,
-    overall_score = 2.5,
+    scarcity_score = 1,
+    overall_score = 3.0,
     parse_success = TRUE
   )
 
@@ -356,7 +356,7 @@ test_that("calculate_moat_score calculates average correctly", {
   expect_equal(calculate_moat_score(4, 4, 4, 4), 4.0)
   expect_equal(calculate_moat_score(3, 4, 3, 4), 3.5)
   expect_equal(calculate_moat_score(5, 4, 3, 2), 3.5)
-  expect_equal(calculate_moat_score(0, 0, 0, 0), 0.0)
+  expect_equal(calculate_moat_score(1, 1, 1, 1), 1.0)
   expect_equal(calculate_moat_score(5, 5, 5, 5), 5.0)
 })
 

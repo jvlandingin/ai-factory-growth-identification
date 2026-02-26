@@ -3,4 +3,4 @@ set -e
 
 export R_CONFIG_ACTIVE=production
 
-Rscript -e "targets::tar_make(final_report)"
+Rscript -e "targets::tar_make(ai_factory_report)"

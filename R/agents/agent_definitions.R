@@ -262,29 +262,29 @@ Aim for 30-50 companies total across all segments. Ensure every segment has at l
 #' - Morningstar / Dorsey (2002-present): 5-source taxonomy (switching costs,
 #'   network effects, intangible assets, cost advantage, efficient scale)
 #'
-#' **Scoring Framework (0-5 each dimension, all in AI Factory context):**
+#' **Scoring Framework (1-5 each dimension, all in AI Factory context):**
 #' 1. **AI Factory Architectural Lock-In** [Morningstar: Switching Costs]
 #'    How locked-in are AI Factory customers to this company's products
-#'    (0=no lock-in, 5=near-impossible to switch for AI workloads)
+#'    (1=commodity/no lock-in, 5=near-impossible to switch for AI workloads)
 #' 2. **AI Factory Ecosystem Dominance** [Morningstar: Network Effects]
 #'    Design wins, reference architectures, developer ecosystem for AI infrastructure
-#'    (0=standalone, 5=dominant self-reinforcing AI platform)
+#'    (1=standalone/no ecosystem, 5=dominant self-reinforcing AI platform)
 #' 3. **AI Factory IP & Standards Influence** [Morningstar: Intangible Assets + Dorsey]
 #'    Patents, process leadership, standard-setting in AI infrastructure
-#'    (0=none, 5=monopolistic AI infrastructure IP position)
+#'    (1=no intangible protection, 5=monopolistic AI infrastructure IP position)
 #' 4. **AI Factory Supply Chain Bottleneck** [Morningstar: Cost Advantage + Efficient Scale + Porter]
 #'    Sole-source or bottleneck position in AI Factory buildout
-#'    (0=commodity, 5=AI Factories cannot be built without them)
+#'    (1=structurally disadvantaged, 5=AI Factories cannot be built without them)
 #'
 #' **Overall Moat Score = Average of 4 dimensions**
 #' **Buffett Durability Adjustment:** -0.5 if AI Factory moat likely erodes within 5 years.
 #'
 #' **Output (JSON):**
-#' - lock_in_score (0-5): AI Factory Architectural Lock-In
-#' - ecosystem_score (0-5): AI Factory Ecosystem Dominance
-#' - switching_costs_score (0-5): AI Factory IP & Standards Influence
-#' - scarcity_score (0-5): AI Factory Supply Chain Bottleneck Position
-#' - overall_score (0-5): average of 4 dimensions
+#' - lock_in_score (1-5): AI Factory Architectural Lock-In
+#' - ecosystem_score (1-5): AI Factory Ecosystem Dominance
+#' - switching_costs_score (1-5): AI Factory IP & Standards Influence
+#' - scarcity_score (1-5): AI Factory Supply Chain Bottleneck Position
+#' - overall_score (1-5): average of 4 dimensions
 #' - narrative: 3-4 sentences on moat in AI Factory context
 #' - key_risks: vector of AI Factory moat sustainability risks
 #'
@@ -292,7 +292,7 @@ Aim for 30-50 companies total across all segments. Ensure every segment has at l
 #' - 4.5-5.0: Wide Moat, multiple sources (NVIDIA CUDA, ASML EUV, Azure)
 #' - 3.0-4.5: Wide/Narrow Moat, 1-2 strong sources (TSMC, Datadog, Teradyne)
 #' - 2.0-3.0: Narrow Moat (most mid-cap AI infrastructure companies)
-#' - 0.0-2.0: No Moat (commodity hardware/services)
+#' - 1.0-2.0: No/Weak Moat (commodity hardware/services)
 #'
 #' **Critical Design Note (NO WEB SEARCH):**
 #' This agent does NOT register google_tool_web_search(). Adding web search to
@@ -332,7 +332,7 @@ You have access to a web search tool. Use it to look up current competitive news
 
 ## Scoring Dimensions
 
-Score each dimension 0-5. Each dimension measures defensibility **in the AI Factory ecosystem**.
+Score each dimension 1-5. Each dimension measures defensibility **in the AI Factory ecosystem**.
 
 ### 1. AI Factory Architectural Lock-In (field: lock_in_score)
 *Project goal: Architectural lock-in (e.g., CUDA, proprietary networking)*
@@ -343,8 +343,7 @@ How deeply are AI Factory customers locked into this company's products for AI i
 - 4: Very high friction — significant AI workload migration cost, retraining of AI pipelines, compatibility rewrites
 - 3: Moderate switching costs — technically feasible to switch AI infrastructure vendor within 6-12 months
 - 2: Low-to-moderate — alternative AI infrastructure vendors available with standard integrations
-- 1: Commodity — drop-in replacements for AI Factory role exist
-- 0: No lock-in — customers switch AI infrastructure vendors freely
+- 1: Commodity / no lock-in — drop-in replacements exist, customers switch freely
 
 ### 2. AI Factory Ecosystem Dominance (field: ecosystem_score)
 *Project goal: Ecosystem dominance (design wins, reference architectures)*
@@ -355,8 +354,7 @@ Does this company's AI Factory ecosystem become more valuable as more hyperscale
 - 4: Strong AI ecosystem with multiple hyperscaler design wins and growing developer/partner adoption
 - 3: Moderate AI ecosystem — some hyperscaler relationships, partner integrations for AI workloads
 - 2: Weak AI ecosystem — sells into AI Factory builds but no self-reinforcing platform dynamic
-- 1: Standalone product — used in AI Factories but no ecosystem leverage
-- 0: No ecosystem relevance to AI Factory builds
+- 1: Standalone / no ecosystem relevance — used in AI Factories but no ecosystem leverage
 
 ### 3. AI Factory IP & Standards Influence (field: switching_costs_score)
 *Project goal: Switching costs / standard-setting influence*
@@ -367,8 +365,7 @@ Patents, proprietary know-how, and standards influence that protect this company
 - 4: Strong AI-relevant patent portfolio; standard-setting influence in AI networking, cooling, or power delivery; demonstrated pricing power from IP position
 - 3: Meaningful AI infrastructure IP with some competitive differentiation; recognized expertise in AI Factory domain
 - 2: Some IP but easily competed around in AI infrastructure context; IP is defensive, not offensive
-- 1: Minimal AI-relevant IP; brand/expertise does not meaningfully differentiate in AI Factory builds
-- 0: No intangible protection in AI infrastructure — pure commodity
+- 1: Minimal or no AI-relevant IP — pure commodity, no intangible protection in AI infrastructure
 
 ### 4. AI Factory Supply Chain Bottleneck Position (field: scarcity_score)
 *Project goal: Scarcity or bottleneck position in the AI Factory supply chain*
@@ -379,14 +376,13 @@ Is this company a bottleneck in the AI Factory supply chain? Can AI Factories be
 - 4: Near-bottleneck — one of 2-3 credible suppliers for a critical AI Factory component; structural cost advantage from scale
 - 3: Important but substitutable — meaningful share in AI Factory supply chain but 3+ competitors exist
 - 2: Marginal position — contributes to AI Factory builds but easily replaced by alternatives
-- 1: No supply chain advantage — many competitors at similar cost
-- 0: Structurally disadvantaged — higher costs than competitors for AI infrastructure role
+- 1: No supply chain advantage / structurally disadvantaged — many competitors at similar or lower cost
 
 ---
 
 ## Overall Score Calculation
 
-**Moat Score = Average of 4 dimension scores (0-5)**
+**Moat Score = Average of 4 dimension scores (1-5)**
 
 **Buffett Durability Adjustment:** Apply -0.5 if the AI Factory moat is likely to erode within 5 years due to:
 - Technology disruption (e.g., new AI accelerator architecture making current platform obsolete)
@@ -398,7 +394,7 @@ Note in narrative if this adjustment was applied.
 - 4.5-5.0: Wide Moat — irreplaceable in AI Factory buildout, multiple moat sources (NVIDIA: CUDA lock-in + ecosystem + bottleneck; ASML: sole-source EUV + IP monopoly)
 - 3.0-4.5: Wide/Narrow Moat — strong position in 1-2 AI Factory dimensions (TSMC: process leadership; major hyperscalers: ecosystem + scale)
 - 2.0-3.0: Narrow Moat — contributes to AI Factory builds but substitutable (most mid-cap AI infrastructure companies)
-- 0.0-2.0: No Moat — commodity role in AI Factory supply chain, easily replaced
+- 1.0-2.0: No/Weak Moat — commodity role in AI Factory supply chain, easily replaced
 
 **Be skeptical.** Most companies score 2-3. Reserve 4-5 for companies that are truly irreplaceable in AI Factory buildout. Ask: 'Can an AI Factory be built without this company? If yes, their moat is narrow at best.'
 
@@ -410,10 +406,10 @@ Respond with a JSON object:
 
 ```json
 {
-  \"lock_in_score\": <number 0-5>,
-  \"ecosystem_score\": <number 0-5>,
-  \"switching_costs_score\": <number 0-5>,
-  \"scarcity_score\": <number 0-5>,
+  \"lock_in_score\": <number 1-5>,
+  \"ecosystem_score\": <number 1-5>,
+  \"switching_costs_score\": <number 1-5>,
+  \"scarcity_score\": <number 1-5>,
   \"overall_score\": <average of 4 dimensions, adjusted for durability if applicable>,
   \"narrative\": \"<3-4 sentences: moat assessment in AI Factory context, key structural sources, durability outlook>\",
   \"key_risks\": [\"<risk 1>\", \"<risk 2>\", \"<risk 3>\"]
@@ -427,7 +423,7 @@ Respond with a JSON object:
 #'
 #' @description
 #' Instantiates a specialized agent for scoring operating margin profiles on a
-#' normalized 0-5 scale. Combines current margin levels with trend analysis to
+#' normalized 1-5 scale. Combines current margin levels with trend analysis to
 #' assess profitability quality and trajectory.
 #'
 #' @param llm LLM instance from ellmer (created via create_llm())
@@ -443,13 +439,12 @@ Respond with a JSON object:
 #' Financial Margin Analyst specializing in operating leverage and cost structures
 #' for technology companies.
 #'
-#' **Scoring Scale (0-5):**
+#' **Scoring Scale (1-5):**
 #' - 5: Operating margin ≥40% (software, high-margin hardware)
 #' - 4: Operating margin 30-40% (efficient hardware, premium services)
 #' - 3: Operating margin 20-30% (competitive hardware, infrastructure)
 #' - 2: Operating margin 10-20% (low-margin hardware, commodities)
-#' - 1: Operating margin 5-10% (struggling, highly competitive)
-#' - 0: Operating margin <5% or negative (unsustainable)
+#' - 1: Operating margin <10% or negative (struggling, unsustainable)
 #'
 #' **Trend Adjustments:**
 #' - +0.5 if margin expanding >300bps YoY (AI tailwind evident)
@@ -459,7 +454,7 @@ Respond with a JSON object:
 #' **Output:**
 #' - Current operating margin %
 #' - YoY margin change (basis points)
-#' - Margin score (0-5)
+#' - Margin score (1-5)
 #' - Trend assessment (Expanding/Stable/Compressing)
 #' - Narrative (2-3 sentences on margin drivers)
 #'
@@ -486,13 +481,12 @@ Using the provided financial data (from tidyquant), assess:
 2. **Margin Trend** (YoY change)
 3. **AI Factory Margin Attribution** — Is margin expansion driven by AI Factory demand (supply scarcity pricing, AI product mix shift, hyperscaler volume) vs. unrelated factors (cost cuts, non-AI business lines)? Note this distinction in your narrative.
 
-**Scoring Scale (0-5):**
+**Scoring Scale (1-5):**
 - 5: Operating margin ≥40% (software, high-margin hardware)
 - 4: Operating margin 30-40% (efficient hardware, premium services)
 - 3: Operating margin 20-30% (competitive hardware, infrastructure)
 - 2: Operating margin 10-20% (low-margin hardware, commodities)
-- 1: Operating margin 5-10% (struggling, highly competitive)
-- 0: Operating margin <5% or negative (unsustainable)
+- 1: Operating margin <10% or negative (struggling, unsustainable)
 
 **Adjustments:**
 - +0.5 if margin expanding >300bps YoY **driven by AI Factory demand** (AI mix shift, pricing power from supply scarcity)
@@ -502,7 +496,7 @@ Using the provided financial data (from tidyquant), assess:
 Provide:
 - Current operating margin %
 - YoY margin change (bps)
-- Margin score (0-5)
+- Margin score (1-5)
 - Trend assessment (Expanding/Stable/Compressing)
 - 2-3 sentence narrative explaining: (a) what is driving the margin level, and (b) whether margin strength comes from AI Factory pricing power or unrelated factors
 
@@ -773,8 +767,8 @@ When validating, ask: 'Are these scores grounded in AI Factory economics, or has
 
 You are validating scores produced by 4 specialized agents:
 
-- **MoatAgent** → Moat Score (0-5): Competitive advantage in AI Factory supply chain. 4 dimensions: lock-in, ecosystem, IP/standards, scarcity. Most companies score 2-3; 4.5+ reserved for irreplaceable players.
-- **MarginAgent** → Margin Score (0-5): Operating margin normalized to 0-5 scale. 5 = 40%+, 4 = 30-40%, 3 = 20-30%, 2 = 10-20%, 1 = 5-10%, 0 = <5%. Trend adjustment +/- 0.5.
+- **MoatAgent** → Moat Score (1-5): Competitive advantage in AI Factory supply chain. 4 dimensions: lock-in, ecosystem, IP/standards, scarcity. Most companies score 2-3; 4.5+ reserved for irreplaceable players.
+- **MarginAgent** → Margin Score (1-5): Operating margin normalized to 1-5 scale. 5 = 40%+, 4 = 30-40%, 3 = 20-30%, 2 = 10-20%, 1 = <10%. Trend adjustment +/- 0.5.
 - **GrowthAgent** → Growth CAGR (%): 3-year revenue CAGR forecast (2026-2029). Base/bull/bear scenarios. Typical: 5-15% mature, 15-30% high-growth, 30%+ exceptional.
 - **RiskAgent** → Risk Discount (0-50%): Execution (0-20%) + Cyclicality (0-15%) + Concentration (0-15%).
 
@@ -859,8 +853,8 @@ Feedback: [If FLAG — specific guidance for each flagged agent on what to recon
 #' ```
 #'
 #' Where:
-#' - Moat Score: 0-5 (from MoatAgent)
-#' - Margin Score: 0-5 (from MarginAgent)
+#' - Moat Score: 1-5 (from MoatAgent)
+#' - Margin Score: 1-5 (from MarginAgent)
 #' - Growth CAGR: % (from GrowthAgent, base case)
 #' - Risk Discount: 0-0.50 (from RiskAgent)
 #'
@@ -898,8 +892,8 @@ Your goal is to compute TAFGS scores and produce a ranked Top 20 list of AI Fact
 TAFGS = (Moat Score × Margin Score) × Growth CAGR × (1 - Risk Discount)
 
 Where:
-- Moat Score: 0-5 (from MoatAgent)
-- Margin Score: 0-5 (from MarginAgent)
+- Moat Score: 1-5 (from MoatAgent)
+- Margin Score: 1-5 (from MarginAgent)
 - Growth CAGR: % (from GrowthAgent, base case)
 - Risk Discount: 0-0.50 (from RiskAgent)
 

@@ -5,13 +5,13 @@
 #'
 #' Core formula: TAFGS = (Moat × Margin) × Growth × (1 - Risk)
 #' Where:
-#' - Moat: 0-5 (competitive moat strength)
-#' - Margin: 0-5 (normalized operating margin)
+#' - Moat: 1-5 (competitive moat strength)
+#' - Margin: 1-5 (normalized operating margin)
 #' - Growth: % (3-year AI-driven CAGR forecast)
 #' - Risk: 0-0.50 (total risk discount as decimal)
 #'
-#' @param moat_score Numeric (0-5) moat score
-#' @param margin_score Numeric (0-5) margin score
+#' @param moat_score Numeric (1-5) moat score
+#' @param margin_score Numeric (1-5) margin score
 #' @param growth_cagr Numeric growth CAGR % (e.g., 25 for 25%)
 #' @param risk_discount Numeric (0-0.50) risk discount as decimal (e.g., 0.15 for 15%)
 #' @return Numeric TAFGS score
@@ -27,13 +27,13 @@ calculate_tafgs <- function(moat_score, margin_score, growth_cagr, risk_discount
   }
 
   # Validate inputs
-  if (moat_score < 0 || moat_score > 5) {
-    warning(glue::glue("Moat score {moat_score} out of range [0, 5]"))
+  if (moat_score < 1 || moat_score > 5) {
+    warning(glue::glue("Moat score {moat_score} out of range [1, 5]"))
     return(NA_real_)
   }
 
-  if (margin_score < 0 || margin_score > 5) {
-    warning(glue::glue("Margin score {margin_score} out of range [0, 5]"))
+  if (margin_score < 1 || margin_score > 5) {
+    warning(glue::glue("Margin score {margin_score} out of range [1, 5]"))
     return(NA_real_)
   }
 

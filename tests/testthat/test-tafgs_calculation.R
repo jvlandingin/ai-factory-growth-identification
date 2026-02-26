@@ -90,6 +90,9 @@ test_that("calculate_tafgs rejects out-of-range moat score", {
 
   expect_warning(result2 <- calculate_tafgs(-1, 3, 20, 0.15))  # Moat < 0
   expect_true(is.na(result2))
+
+  expect_warning(result3 <- calculate_tafgs(0.5, 3, 20, 0.15))  # Moat < 1
+  expect_true(is.na(result3))
 })
 
 test_that("calculate_tafgs rejects out-of-range margin score", {
@@ -98,6 +101,9 @@ test_that("calculate_tafgs rejects out-of-range margin score", {
 
   expect_warning(result2 <- calculate_tafgs(4, -1, 20, 0.15))  # Margin < 0
   expect_true(is.na(result2))
+
+  expect_warning(result3 <- calculate_tafgs(4, 0.5, 20, 0.15))  # Margin < 1
+  expect_true(is.na(result3))
 })
 
 test_that("calculate_tafgs rejects out-of-range risk discount", {

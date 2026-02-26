@@ -56,10 +56,10 @@ test_that("calculate_margin_score handles low margins correctly", {
 })
 
 test_that("calculate_margin_score handles very low/negative margins correctly", {
-  # <5% → 0.0
-  expect_equal(calculate_margin_score(3.0), 0.0)
-  expect_equal(calculate_margin_score(0.0), 0.0)
-  expect_equal(calculate_margin_score(-5.0), 0.0)
+  # <5% → 1.0 (floor)
+  expect_equal(calculate_margin_score(3.0), 1.0)
+  expect_equal(calculate_margin_score(0.0), 1.0)
+  expect_equal(calculate_margin_score(-5.0), 1.0)
 })
 
 test_that("calculate_margin_score applies positive momentum adjustment", {
@@ -73,7 +73,7 @@ test_that("calculate_margin_score applies negative momentum adjustment", {
   # YoY change < -300 bps → -0.5
   expect_equal(calculate_margin_score(25.0, -350), 2.5)  # 3.0 - 0.5
   expect_equal(calculate_margin_score(35.0, -400), 3.5)  # 4.0 - 0.5
-  expect_equal(calculate_margin_score(8.0, -500), 0.5)   # 1.0 - 0.5
+  expect_equal(calculate_margin_score(8.0, -500), 1.0)   # 1.0 - 0.5, clamped to 1.0
 })
 
 test_that("calculate_margin_score does not adjust for small YoY changes", {
@@ -83,12 +83,12 @@ test_that("calculate_margin_score does not adjust for small YoY changes", {
   expect_equal(calculate_margin_score(25.0, 0), 3.0)
 })
 
-test_that("calculate_margin_score clamps to [0, 5] range", {
+test_that("calculate_margin_score clamps to [1, 5] range", {
   # Test upper clamp
   expect_equal(calculate_margin_score(50.0, 500), 5.0)  # Would be 5.5
 
   # Test lower clamp
-  expect_equal(calculate_margin_score(3.0, -500), 0.0)  # Would be -0.5
+  expect_equal(calculate_margin_score(3.0, -500), 1.0)  # Base 1.0 - 0.5 = 0.5, clamped to 1.0
 })
 
 test_that("calculate_margin_score handles NA inputs gracefully", {

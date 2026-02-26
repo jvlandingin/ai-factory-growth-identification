@@ -48,8 +48,8 @@ Setup → Market Mapping → Company Universe → Scoring → Cross-Validation �
 ```
 TAFGS = (Moat Score × Margin Score) × Growth CAGR × (1 - Risk Discount)
 ```
-- Moat Score: 0-5 (lock-in, ecosystem, switching costs, scarcity)
-- Margin Score: 0-5 (normalized from operating margin %)
+- Moat Score: 1-5 (lock-in, ecosystem, switching costs, scarcity)
+- Margin Score: 1-5 (normalized from operating margin %)
 - Risk Discount: 0-50%
 
 ## Key Configuration

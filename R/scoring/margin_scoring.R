@@ -1,15 +1,15 @@
 # Margin Scoring Module
-# Converts operating margin % to 0-5 score and provides margin context for agents
+# Converts operating margin % to 1-5 score and provides margin context for agents
 
 #' Calculate Margin Score from Operating Margin %
 #'
-#' Converts operating margin percentage to a normalized 0-5 score.
-#' Base scale: ≥40% → 5, ≥30% → 4, ≥20% → 3, ≥10% → 2, ≥5% → 1, else 0
+#' Converts operating margin percentage to a normalized 1-5 score.
+#' Base scale: ≥40% → 5, ≥30% → 4, ≥20% → 3, ≥10% → 2, else 1
 #' Adjusts for momentum: +0.5 if YoY change > 300 bps, -0.5 if < -300 bps
 #'
 #' @param operating_margin_pct Current operating margin as percentage (0-100)
 #' @param yoy_change_bps Year-over-year change in basis points (default 0)
-#' @return Numeric margin score (0-5)
+#' @return Numeric margin score (1-5)
 #' @export
 #' @examples
 #' calculate_margin_score(45.0)  # High margin → 5.0
@@ -29,7 +29,7 @@ calculate_margin_score <- function(operating_margin_pct, yoy_change_bps = 0) {
     operating_margin_pct >= 20 ~ 3.0,
     operating_margin_pct >= 10 ~ 2.0,
     operating_margin_pct >= 5  ~ 1.0,
-    TRUE ~ 0.0
+    TRUE ~ 1.0
   )
 
   # Adjust for YoY momentum
@@ -42,9 +42,9 @@ calculate_margin_score <- function(operating_margin_pct, yoy_change_bps = 0) {
     }
   }
 
-  # Apply adjustment and clamp to [0, 5]
+  # Apply adjustment and clamp to [1, 5]
   final_score <- base_score + adjustment
-  final_score <- max(0.0, min(5.0, final_score))
+  final_score <- max(1.0, min(5.0, final_score))
 
   return(final_score)
 }
@@ -111,7 +111,7 @@ format_margin_data_for_agent <- function(margin_data) {
 #' @return List with fields:
 #'   - current_margin_pct: Numeric operating margin %
 #'   - yoy_change_bps: Numeric YoY change in basis points
-#'   - margin_score: Numeric score (0-5)
+#'   - margin_score: Numeric score (1-5)
 #'   - trend_assessment: Character ("Expanding", "Stable", "Compressing")
 #'   - narrative: Character analysis text
 #'   - parse_success: Logical indicating successful parsing
@@ -185,7 +185,7 @@ validate_margin_score <- function(margin_result, expected_margin_pct = NULL) {
     return(FALSE)
   }
 
-  if (score < 0 || score > 5) {
+  if (score < 1 || score > 5) {
     return(FALSE)
   }
 

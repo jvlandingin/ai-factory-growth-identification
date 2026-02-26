@@ -54,16 +54,16 @@ format_moat_context <- function(company_info) {
 #'
 #' @param agent_response Character string containing agent's JSON response
 #' @return List with fields:
-#'   - lock_in_score: Numeric (0-5) Customer Lock-In
+#'   - lock_in_score: Numeric (1-5) Customer Lock-In
 #'     [Morningstar: Switching Costs] — integration depth and switching friction
-#'   - ecosystem_score: Numeric (0-5) Ecosystem Strength
+#'   - ecosystem_score: Numeric (1-5) Ecosystem Strength
 #'     [Morningstar: Network Effects] — value growth with user/developer adoption
-#'   - switching_costs_score: Numeric (0-5) Intangible Assets
+#'   - switching_costs_score: Numeric (1-5) Intangible Assets
 #'     [Morningstar: Intangible Assets + Dorsey] — patents, brands, regulatory licenses
-#'   - scarcity_score: Numeric (0-5) Cost & Scale Advantage
+#'   - scarcity_score: Numeric (1-5) Cost & Scale Advantage
 #'     [Morningstar: Cost Advantage + Efficient Scale + Porter] — structural cost
 #'     leadership; market only supports 1-2 profitable competitors
-#'   - overall_score: Numeric (0-5) average of 4 dimensions (with optional
+#'   - overall_score: Numeric (1-5) average of 4 dimensions (with optional
 #'     Buffett durability adjustment of -0.5)
 #'   - narrative: Character analysis text (3-4 sentences, AI Factory context)
 #'   - key_risks: Character vector of moat sustainability risks
@@ -145,7 +145,7 @@ parse_moat_score <- function(agent_response) {
 
 #' Validate Moat Score Result
 #'
-#' Validates that moat scores are in valid range (0-5) and that overall score
+#' Validates that moat scores are in valid range (1-5) and that overall score
 #' is the average of the 4 dimension scores (within tolerance).
 #'
 #' @param moat_result List from parse_moat_score()
@@ -172,9 +172,9 @@ validate_moat_score <- function(moat_result) {
     return(FALSE)
   }
 
-  # Check all scores are in [0, 5] range
-  if (any(dimension_scores < 0) || any(dimension_scores > 5)) {
-    warning("Dimension scores out of range [0, 5]")
+  # Check all scores are in [1, 5] range
+  if (any(dimension_scores < 1) || any(dimension_scores > 5)) {
+    warning("Dimension scores out of range [1, 5]")
     return(FALSE)
   }
 
@@ -184,8 +184,8 @@ validate_moat_score <- function(moat_result) {
     return(FALSE)
   }
 
-  if (overall < 0 || overall > 5) {
-    warning(glue::glue("Overall score {overall} out of range [0, 5]"))
+  if (overall < 1 || overall > 5) {
+    warning(glue::glue("Overall score {overall} out of range [1, 5]"))
     return(FALSE)
   }
 
@@ -211,11 +211,11 @@ validate_moat_score <- function(moat_result) {
 #' Dimensions are grounded in Morningstar's 5-Source Moat Taxonomy.
 #' Helper function for validation and testing.
 #'
-#' @param lock_in Numeric (0-5) Customer Lock-In [Morningstar: Switching Costs]
-#' @param ecosystem Numeric (0-5) Ecosystem Strength [Morningstar: Network Effects]
-#' @param switching_costs Numeric (0-5) Intangible Assets [Morningstar: Intangible Assets]
-#' @param scarcity Numeric (0-5) Cost & Scale Advantage [Morningstar: Cost Advantage + Efficient Scale]
-#' @return Numeric overall moat score (0-5)
+#' @param lock_in Numeric (1-5) Customer Lock-In [Morningstar: Switching Costs]
+#' @param ecosystem Numeric (1-5) Ecosystem Strength [Morningstar: Network Effects]
+#' @param switching_costs Numeric (1-5) Intangible Assets [Morningstar: Intangible Assets]
+#' @param scarcity Numeric (1-5) Cost & Scale Advantage [Morningstar: Cost Advantage + Efficient Scale]
+#' @return Numeric overall moat score (1-5)
 #' @export
 #' @examples
 #' calculate_moat_score(4, 3, 5, 3)  # Returns 3.75

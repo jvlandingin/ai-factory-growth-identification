@@ -119,3 +119,21 @@ validated_scores |>
 validated_scores |>
   filter(ticker == "INTC") |>
   pull(validation_log)
+
+
+# check ranking ----------------------------------------------------------
+
+tar_load(ranked_companies)
+ranked_companies %>%
+  filter(ticker == "TSM")
+
+tar_load(all_tafgs_scores)
+all_tafgs_scores
+tar_load(validated_scores)
+validated_scores
+
+validated_scores %>%
+  filter(ticker == "TSM") %>%
+  as.data.frame()
+
+tar_load(growth_scores)

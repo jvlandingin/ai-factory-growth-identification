@@ -606,7 +606,7 @@ extract_checkpoint_scores <- function(company_scores, checkpoint_name) {
 #' - <5: Likely score deflation (flagged)
 #'
 #' **Assumptions:**
-#' - Scores are on correct scales (Moat 0-5, Margin 0-5, Growth %, Risk 0-0.50)
+#' - Scores are on correct scales (Moat 1-5, Margin 1-5, Growth %, Risk 0-0.50)
 #' - Formula matches final TAFGS calculation in Ranking Agent
 #'
 #' @keywords internal

@@ -74,13 +74,13 @@ list(
   tar_target(
     name = moat_agent,
     command = create_moat_agent(gemini_llm),
-    description = "Moat Analysis Agent scoring competitive advantages (0-5)"
+    description = "Moat Analysis Agent scoring competitive advantages (1-5)"
   ),
 
   tar_target(
     name = margin_agent,
     command = create_margin_agent(gemini_llm),
-    description = "Margin Analysis Agent scoring operating margin profiles (0-5)"
+    description = "Margin Analysis Agent scoring operating margin profiles (1-5)"
   ),
 
   tar_target(
@@ -216,7 +216,7 @@ list(
       market_mapping = market_mapping$result,
       scoring_llm = scoring_llm
     ),
-    description = "Moat scoring (0-5) for all companies via MoatAgent"
+    description = "Moat scoring (1-5) for all companies via MoatAgent"
   ),
 
   tar_target(
@@ -227,7 +227,7 @@ list(
       market_mapping = market_mapping$result,
       scoring_llm = scoring_llm
     ),
-    description = "Margin scoring (0-5) for all companies via MarginAgent"
+    description = "Margin scoring (1-5) for all companies via MarginAgent"
   ),
 
   tar_target(
