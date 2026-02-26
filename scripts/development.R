@@ -137,3 +137,15 @@ validated_scores %>%
   as.data.frame()
 
 tar_load(growth_scores)
+
+tar_load(company_universe_final)
+company_universe_final
+
+existing_tickers <-
+  list.files("data/financial_cache") %>%
+  stringr::str_remove_all(pattern = "av_|fmp_|.rds") %>%
+  unique()
+
+tar_load(company_universe_backfilled)
+company_universe_backfilled %>%
+  distinct(ticker)

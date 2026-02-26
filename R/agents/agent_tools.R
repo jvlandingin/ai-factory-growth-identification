@@ -53,6 +53,83 @@ invoke_with_retry <- function(
   stop(last_error)
 }
 
+#' Get cached tickers from financial cache (FMP + AV)
+#'
+#' @return Character vector of cached tickers (uppercase)
+#' @noRd
+get_cached_tickers <- function() {
+  # Ensure financial cache helpers are available
+  if (!exists("cache_list")) {
+    cache_path <- file.path(
+      dirname(sys.frame(1)$ofile),
+      "..",
+      "data",
+      "financial_cache.R"
+    )
+    if (file.exists(cache_path)) {
+      source(cache_path)
+    }
+  }
+
+  if (!exists("cache_list")) {
+    return(character(0))
+  }
+
+  cached <- sort(unique(c(cache_list("fmp"), cache_list("av"))))
+  cached <- cached[!is.na(cached) & cached != ""]
+  toupper(cached)
+}
+
+#' Get cached metadata for a ticker from FMP cache (if available)
+#'
+#' @param ticker Stock ticker symbol
+#' @return Named list with company_name and exchange
+#' @noRd
+get_cached_company_metadata <- function(ticker) {
+  meta <- list(
+    company_name = ticker,
+    exchange = "NASDAQ"
+  )
+
+  # Ensure cache_path helper exists
+  if (!exists("cache_path")) {
+    cache_path_local <- file.path(
+      dirname(sys.frame(1)$ofile),
+      "..",
+      "data",
+      "financial_cache.R"
+    )
+    if (file.exists(cache_path_local)) {
+      source(cache_path_local)
+    }
+  }
+
+  fmp_path <- if (exists("cache_path")) {
+    cache_path(ticker, "fmp")
+  } else {
+    file.path("data", "financial_cache", paste0("fmp_", ticker, ".rds"))
+  }
+
+  if (file.exists(fmp_path)) {
+    cached <- tryCatch(readRDS(fmp_path), error = function(e) NULL)
+    if (!is.null(cached) && !is.null(cached$profile) && nrow(cached$profile) > 0) {
+      profile <- cached$profile[1, , drop = FALSE]
+      if (!is.null(profile$companyName) && !is.na(profile$companyName)) {
+        meta$company_name <- as.character(profile$companyName)
+      }
+      if (!is.null(profile$exchange) && !is.na(profile$exchange) && profile$exchange != "") {
+        meta$exchange <- as.character(profile$exchange)
+      } else if (!is.null(profile$exchangeFullName) &&
+        !is.na(profile$exchangeFullName) &&
+        profile$exchangeFullName != "") {
+        meta$exchange <- as.character(profile$exchangeFullName)
+      }
+    }
+  }
+
+  meta
+}
+
 # --- Structured Output Type Specs ---
 
 #' @noRd
@@ -422,6 +499,8 @@ Output ONLY the JSON array. No commentary before or after.
 #'   exchange, market_cap_tier, ai_exposure_level, status, added_date
 #' @export
 run_company_ingestion_agent <- function(agent, market_mapping) {
+  cached_tickers <- get_cached_tickers()
+
   # Build detailed context from market mapping for each segment
   segment_details <- paste(
     purrr::pmap_chr(
@@ -467,12 +546,22 @@ Key Drivers:
     collapse = "\n\n"
   )
 
+  cached_ticker_block <- ""
+  if (length(cached_tickers) > 0) {
+    cached_ticker_block <- glue::glue(
+      "\nCached ticker universe (authoritative):\n",
+      "Use ONLY these tickers. Do not introduce new tickers.\n",
+      "{paste(cached_tickers, collapse = ', ')}\n"
+    )
+  }
+
   prompt <- glue::glue(
     "
 Based on this AI Factory market mapping analysis, identify publicly traded companies
 with meaningful revenue exposure to each segment:
 
 {segment_details}
+{cached_ticker_block}
 
 Build the company universe following your instructions.
 Focus on publicly traded companies with Medium or High AI Factory exposure.
@@ -532,6 +621,91 @@ market_cap_tier, segment, ai_exposure_level, exposure_rationale.
       tibble::tibble(raw_response = as.character(response))
     }
   )
+}
+
+#' Run Company Ingestion Agent with Cached Output
+#'
+#' Loads cached company universe if available; otherwise runs ingestion and caches result.
+#'
+#' @param agent Company ingestion agent instance
+#' @param market_mapping Market mapping result tibble
+#' @param cache_path Path to cached universe RDS
+#' @param use_cache Logical: read from cache if present
+#' @return Tibble with company universe
+#' @export
+run_company_ingestion_agent_cached <- function(
+  agent,
+  market_mapping,
+  cache_path = "data/processed/company_universe_raw.rds",
+  use_cache = TRUE
+) {
+  if (isTRUE(use_cache) && file.exists(cache_path)) {
+    message(glue::glue("Loading cached company universe from {cache_path}"))
+    return(readRDS(cache_path))
+  }
+
+  result <- run_company_ingestion_agent(agent, market_mapping)
+
+  # Validate before caching
+  if (!is.data.frame(result)) {
+    warning("Company ingestion did not return a data frame; skipping cache write.")
+    return(result)
+  }
+  if ("raw_response" %in% names(result)) {
+    warning("Company ingestion returned raw_response; skipping cache write.")
+    return(result)
+  }
+
+  # Merge in any cached tickers missing from the agent output
+  cached_tickers <- get_cached_tickers()
+  if (length(cached_tickers) > 0 && "ticker" %in% names(result)) {
+    existing_tickers <- unique(toupper(result$ticker))
+    missing_tickers <- setdiff(cached_tickers, existing_tickers)
+
+    if (length(missing_tickers) > 0) {
+      extras <- purrr::map_dfr(missing_tickers, function(tkr) {
+        meta <- get_cached_company_metadata(tkr)
+        company_name <- meta$company_name
+        exchange <- meta$exchange
+        if (is.null(company_name) || is.na(company_name) || company_name == "") {
+          company_name <- tkr
+        }
+        if (is.null(exchange) || is.na(exchange) || exchange == "") {
+          exchange <- "NASDAQ"
+        }
+        tibble::tibble(
+          company_id = NA_integer_,
+          company_name = company_name,
+          ticker = tkr,
+          exchange = exchange,
+          market_cap_tier = "Unknown",
+          segment = "Unknown",
+          ai_exposure_level = "Unknown",
+          exposure_rationale = "Added from cache; requires segment/exposure classification.",
+          status = "active",
+          added_date = Sys.Date()
+        )
+      })
+
+      result <- dplyr::bind_rows(result, extras) %>%
+        dplyr::mutate(company_id = dplyr::row_number())
+    }
+  }
+
+  required_cols <- c("company_name", "ticker", "segment", "ai_exposure_level")
+  missing_cols <- setdiff(required_cols, names(result))
+  if (length(missing_cols) > 0) {
+    warning(glue::glue(
+      "Company ingestion missing required columns ({paste(missing_cols, collapse = ', ')}); skipping cache write."
+    ))
+    return(result)
+  }
+
+  dir.create(dirname(cache_path), recursive = TRUE, showWarnings = FALSE)
+  saveRDS(result, cache_path)
+  message(glue::glue("Cached company universe to {cache_path}"))
+
+  result
 }
 
 #' Run Moat Agent for Single Company

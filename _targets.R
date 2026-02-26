@@ -168,9 +168,11 @@ list(
 
   tar_target(
     name = company_universe_raw,
-    command = run_company_ingestion_agent(
+    command = run_company_ingestion_agent_cached(
       agent = company_ingestion_agent,
-      market_mapping = market_mapping$result
+      market_mapping = market_mapping$result,
+      cache_path = "data/processed/company_universe_raw.rds",
+      use_cache = TRUE
     ),
     description = "Company Ingestion Agent identifies eligible public companies from market mapping"
   ),
