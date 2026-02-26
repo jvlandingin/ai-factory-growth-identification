@@ -31,7 +31,7 @@ create_llm_config <- function() {
     provider = "google",
     model = "gemini-2.5-flash",
     api_key_env = "GOOGLE_API_KEY",
-    temperature = 0.2, # Lower temperature for more consistent scoring
+    temperature = 0.0, # Deterministic scoring (no sampling)
     max_tokens = 16384  # Increased for company ingestion (30-50 companies × ~200 tokens each)
   )
 }
