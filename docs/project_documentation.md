@@ -44,7 +44,7 @@ The project goal (Section 1 of [`project_goal.md`](project_goal.md)) defines six
 | 1 | Map the AI Factory capital stack | Stage 2: Market Mapping — 5 segments with TAM, CAGR, growth drivers |
 | 2 | Identify public companies with direct revenue exposure | Stage 3: Company Universe — Company Ingestion Agent + FMP/AV enrichment |
 | 3 | Quantify economic moat / differentiation | Stage 4: Moat Agent — Morningstar 5-Source Taxonomy applied to AI Factory context |
-| 4 | Evaluate operating leverage and margin quality | Stage 4: Margin Agent — Operating margin normalized to 0–5 scale with trend analysis |
+| 4 | Evaluate operating leverage and margin quality | Stage 4: Margin Agent — Operating margin normalized to 1–5 scale with trend analysis |
 | 5 | Forecast 3-year growth driven by AI Factory demand | Stage 4: Growth Agent — Base/bull/bear CAGR scenarios with AI exposure weighting |
 | 6 | Produce Top 20 Growth Ranking | Stage 6: Ranking — TAFGS formula applied, tiers assigned, anomalies flagged |
 
@@ -186,8 +186,8 @@ Each company is scored sequentially by 4 independent agents using a **two-pass s
 
 | Agent | Dimension | Scale | Measures |
 |-----------------|--------------------|-----------------|------------------|
-| Moat Agent | Competitive moat | 0–5 | Lock-in, ecosystem dominance, IP & standards, supply chain scarcity |
-| Margin Agent | Operating margin | 0–5 | Margin level + trend, AI Factory attribution assessment |
+| Moat Agent | Competitive moat | 1–5 | Lock-in, ecosystem dominance, IP & standards, supply chain scarcity |
+| Margin Agent | Operating margin | 1–5 | Margin level + trend, AI Factory attribution assessment |
 | Growth Agent | Revenue growth | CAGR % | 3Y forecast (base/bull/bear) with AI exposure weighting |
 | Risk Agent | Risk discount | 0–50% | Execution (0–20%) + cyclicality (0–15%) + concentration (0–15%) |
 
@@ -301,7 +301,7 @@ TAFGS = (Moat Score × Margin Score) × Growth CAGR × (1 - Risk Discount)
 
 ### Component Definitions
 
-#### Moat Score (0–5)
+#### Moat Score (1–5)
 
 Average of 4 AI Factory-specific dimensions, grounded in the Morningstar 5-Source Taxonomy:
 
@@ -316,7 +316,7 @@ Optional **Buffett durability adjustment**: −0.5 if the AI Factory moat is lik
 
 Quantitative signals extracted from financial data (`extract_moat_signals()` in `R/data/financial_metrics.R`): - Gross margin % (pricing power proxy) - Gross margin trend (Expanding / Stable / Compressing, ±200bps threshold) - R&D % of revenue (intangible asset investment)
 
-#### Margin Score (0–5)
+#### Margin Score (1–5)
 
 Normalized from operating margin percentage per the project goal (Section 2):
 

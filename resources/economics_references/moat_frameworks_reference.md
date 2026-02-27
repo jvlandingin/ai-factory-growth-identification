@@ -166,7 +166,7 @@ The MoatAgent scores 4 dimensions. Each maps to one or more framework sources:
 | `switching_costs_score` | Intangible Assets | Morningstar: Intangible Assets + Dorsey: Intangible Assets + Porter: Differentiation | Patents, IP portfolios, brands with proven pricing power, regulatory licenses |
 | `scarcity_score` | Cost & Scale Advantage | Morningstar: Cost Advantage + Efficient Scale + Porter: Cost Leadership | Structural cost leadership; market only supports 1–2 profitable competitors; resource scarcity |
 
-**Overall Moat Score = Average of 4 dimensions (0–5)**
+**Overall Moat Score = Average of 4 dimensions (1–5)**
 
 **Buffett Durability Adjustment:** −0.5 if the moat is likely to erode within 5 years.
 

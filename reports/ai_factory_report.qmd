@@ -93,8 +93,8 @@ $$\text{TAFGS} = (\text{Moat Score} \times \text{Margin Score}) \times \text{Gro
 
 | Component | Scale | Source | What It Measures |
 |-----------|-------|--------|-----------------|
-| Moat Score | 0–5 | MoatAgent (LLM + web search) | AI Factory architectural lock-in, ecosystem dominance, IP & standards, supply chain bottleneck |
-| Margin Score | 0–5 | MarginAgent (LLM + FMP financials) | Operating margin quality attributed to AI Factory pricing power |
+| Moat Score | 1–5 | MoatAgent (LLM + web search) | AI Factory architectural lock-in, ecosystem dominance, IP & standards, supply chain bottleneck |
+| Margin Score | 1–5 | MarginAgent (LLM + FMP financials) | Operating margin quality attributed to AI Factory pricing power |
 | Growth CAGR | % | GrowthAgent (LLM + segment CAGRs) | 3-year revenue CAGR forecast (2026–2029, base case) |
 | Risk Discount | 0–50% | RiskAgent (LLM) | Execution (0–20%) + cyclicality (0–15%) + concentration (0–15%) risk |
 
@@ -246,8 +246,8 @@ ranked %>%
   scale_size_continuous(name = "Growth CAGR (%)", range = c(3, 10)) +
   labs(
     title = "Moat vs. Margin — Top 20 (bubble size = Growth CAGR)",
-    x     = "Moat Score (0–5)",
-    y     = "Margin Score (0–5)",
+    x     = "Moat Score (1–5)",
+    y     = "Margin Score (1–5)",
     color = NULL
   ) +
   theme_minimal(base_size = 12)
@@ -359,8 +359,8 @@ if (!has_anomalies) cat("_No anomalies flagged._")
 | Term | Definition |
 |------|-----------|
 | **TAFGS** | Total AI Factory Growth Score = (Moat × Margin) × Growth CAGR × (1 − Risk Discount) |
-| **Moat Score** | Competitive moat strength in AI Factory context (0–5) |
-| **Margin Score** | Operating margin quality attributed to AI Factory demand (0–5) |
+| **Moat Score** | Competitive moat strength in AI Factory context (1–5) |
+| **Margin Score** | Operating margin quality attributed to AI Factory demand (1–5) |
 | **Growth CAGR** | 3-year revenue growth forecast (2026–2029, base case, %) |
 | **Risk Discount** | Combined execution + cyclicality + concentration risk (0–50%) |
 | **Tier 1** | Ranks 1–5: Highest conviction AI Factory growth opportunities |

@@ -10,8 +10,8 @@ Detailed documentation for the 7-stage `targets` pipeline. For code, see [`_targ
 | 2a | `market_research_agent` | 1 - Setup | -- | Market Research Agent with web search for per-segment research briefs |
 | 2b | `market_synthesis_agent` | 1 - Setup | -- | Market Synthesis Agent (own LLM) for structuring research into JSON |
 | 2c | `company_ingestion_agent` | 1 - Setup | -- | Company Ingestion Agent for identifying public companies from market mapping |
-| 2d | `moat_agent` | 1 - Setup | -- | Moat Analysis Agent scoring competitive advantages (0-5) |
-| 2e | `margin_agent` | 1 - Setup | -- | Margin Analysis Agent scoring operating margin profiles (0-5) |
+| 2d | `moat_agent` | 1 - Setup | -- | Moat Analysis Agent scoring competitive advantages (1-5) |
+| 2e | `margin_agent` | 1 - Setup | -- | Margin Analysis Agent scoring operating margin profiles (1-5) |
 | 2f | `growth_agent` | 1 - Setup | -- | Growth Forecast Agent projecting 3Y revenue CAGR |
 | 2g | `risk_agent` | 1 - Setup | -- | Risk Adjustment Agent determining risk discount (0-50%) |
 | 2h | `ranking_agent` | 1 - Setup | -- | Ranking Agent computing TAFGS and Top 20 list |
@@ -25,8 +25,8 @@ Detailed documentation for the 7-stage `targets` pipeline. For code, see [`_targ
 | 8 | `company_universe_enriched` | 3 - Company Universe | No | Fetch 3 years of financial data from FMP API |
 | 9 | `company_universe_backfilled` | 3 - Company Universe | No | Backfill incomplete FMP tickers with Alpha Vantage data |
 | 10 | `company_universe_final` | 3 - Company Universe | No | Filter to companies with complete data and min \$500M market cap |
-| 11a | `moat_scores` | 4 - Scoring | Yes (1/company) | Moat scoring (0-5) for all companies via MoatAgent |
-| 11b | `margin_scores` | 4 - Scoring | Yes (1/company) | Margin scoring (0-5) for all companies via MarginAgent |
+| 11a | `moat_scores` | 4 - Scoring | Yes (1/company) | Moat scoring (1-5) for all companies via MoatAgent |
+| 11b | `margin_scores` | 4 - Scoring | Yes (1/company) | Margin scoring (1-5) for all companies via MarginAgent |
 | 11c | `growth_scores` | 4 - Scoring | Yes (1/company) | Growth CAGR forecasting for all companies via GrowthAgent |
 | 11d | `risk_scores` | 4 - Scoring | Yes (1/company) | Risk discount (0-50%) for all companies via RiskAgent |
 | 11e | `all_company_scores` | 4 - Scoring | No | Merge 4 scoring dimensions into unified company scores |
@@ -193,8 +193,8 @@ This normalization happens in `backfill_with_alpha_vantage()` before `create_fin
 
 | Agent | Dimension | Scale | What It Measures |
 |------------------|------------------|------------------|-------------------|
-| Moat Agent | AI Factory competitive moat | 0-5 | AI Factory Architectural Lock-In, AI Factory Ecosystem Dominance, AI Factory IP & Standards Influence, AI Factory Supply Chain Bottleneck Position (Morningstar 5-Source Taxonomy applied to AI Factory context) |
-| Margin Agent | Operating margin (AI Factory attribution) | 0-5 | Current margin level + trend, with assessment of whether margin strength is driven by AI Factory demand (pricing power, supply scarcity, AI mix shift) vs. unrelated factors |
+| Moat Agent | AI Factory competitive moat | 1-5 | AI Factory Architectural Lock-In, AI Factory Ecosystem Dominance, AI Factory IP & Standards Influence, AI Factory Supply Chain Bottleneck Position (Morningstar 5-Source Taxonomy applied to AI Factory context) |
+| Margin Agent | Operating margin (AI Factory attribution) | 1-5 | Current margin level + trend, with assessment of whether margin strength is driven by AI Factory demand (pricing power, supply scarcity, AI mix shift) vs. unrelated factors |
 | Growth Agent | AI-driven revenue growth | CAGR % | 3-year forecast (2026-2029) with base/bull/bear scenarios, driven by AI Factory capex exposure, order backlog growth, hyperscaler/sovereign AI commitments, product cycle timing |
 | Risk Agent | AI Factory risk discount | 0-50% | Execution risk (AI Factory product roadmap), cyclicality risk (AI Factory CapEx cycles), concentration risk (hyperscaler customer/product concentration) |
 
@@ -282,8 +282,8 @@ TAFGS = (Moat Score x Margin Score) x Growth CAGR x (1 - Risk Discount)
 
 **Design decision:** The original project goal (`docs/project_goal.md` Section 2) defines the formula as `(Moat × Margin) × Growth` without a risk term. The implementation extends this by incorporating risk as a multiplicative discount `(1 - Risk Discount)`. The rationale: the project goal describes risk adjustments as a scoring dimension (Section 3.2: "cyclicality, customer concentration, execution") and dedicates a Risk Adjustment Agent to it (Section 4), but does not integrate risk into the formula expression. Applying risk as a multiplicative penalty ensures that two companies with identical moat, margin, and growth are differentiated by their risk profile — without this, the Risk Agent's output would be informational only and would not affect the ranking. This is a deliberate design choice, not an omission from the goal.
 
--   **Moat Score (0-5):** Average of AI Factory Architectural Lock-In, Ecosystem Dominance, IP & Standards Influence, Supply Chain Bottleneck Position. Optional Buffett durability adjustment: −0.5 if AI Factory moat likely erodes within 5 years
--   **Margin Score (0-5):** 40%+ --\> 5, 30-40% --\> 4, 20-30% --\> 3, 10-20% --\> 2, \<10% --\> 1
+-   **Moat Score (1-5):** Average of AI Factory Architectural Lock-In, Ecosystem Dominance, IP & Standards Influence, Supply Chain Bottleneck Position. Optional Buffett durability adjustment: −0.5 if AI Factory moat likely erodes within 5 years
+-   **Margin Score (1-5):** 40%+ --\> 5, 30-40% --\> 4, 20-30% --\> 3, 10-20% --\> 2, \<10% --\> 1
 -   **Growth CAGR:** 3-year forecast % (base case from Growth Agent)
 -   **Risk Discount (0-50%):** Sum of execution (0-20%) + cyclicality (0-15%) + concentration (0-15%) risk
 

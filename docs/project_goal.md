@@ -15,14 +15,14 @@ Produce an ordered Top 20 Growth Ranking, based on a composite Growth Score.
 Total AI Factory Growth Score (TAFGS)
 TAFGS = (Moat Score × Operating Margin Score) × Forecast AI-Driven Growth
 Where:
-1. Moat Score (0–5)
+1. Moat Score (1–5)
 Measures defensibility and uniqueness in AI Factory contribution:
 
 Architectural lock-in (e.g., CUDA, proprietary networking)
 Ecosystem dominance (design wins, reference architectures)
 Switching costs / standard-setting influence
 Scarcity or bottleneck position in the AI Factory supply chain
-2. Operating Margin Score (0–5)
+2. Operating Margin Score (1–5)
 Normalized from actual operating margin:
 
 Operating Margin

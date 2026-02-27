@@ -16,7 +16,7 @@ Setup → Market Mapping → Company Universe → Scoring → Cross-Validation �
 TAFGS = (Moat Score x Margin Score) x Growth CAGR x (1 - Risk Discount)
 ```
 
-Four independent agents score each company on competitive moat (0-5), operating margin quality (0-5), 3-year revenue growth forecast (CAGR %), and risk discount (0-50%). A CriticAgent cross-validates consistency across dimensions before final ranking.
+Four independent agents score each company on competitive moat (1-5), operating margin quality (1-5), 3-year revenue growth forecast (CAGR %), and risk discount (0-50%). A CriticAgent cross-validates consistency across dimensions before final ranking.
 
 **Output:** Self-contained HTML report with ranking tables, LLM-generated narratives, portfolio analysis charts, and appendices.
 
