@@ -8,7 +8,7 @@
 archive/
 
 _targets/
-# data/financial_cache/
+data/financial_cache/
 data/processed/
 
 *.pdf
