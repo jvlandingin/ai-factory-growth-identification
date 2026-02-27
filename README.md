@@ -73,7 +73,6 @@ data/
 - [Pipeline Reference](docs/pipeline_reference.md) - Target-by-target pipeline documentation
 - [Project Goal](docs/project_goal.md) - Original project objective and requirements
 - [Moat Frameworks Reference](resources/economics_references/moat_frameworks_reference.md) - Porter, Buffett, Morningstar, Dorsey frameworks applied to AI Factory context
-- [Implementation Plan](resources/planning/implementation_plan.md) - Phased implementation plan
 
 ## Agents
 
