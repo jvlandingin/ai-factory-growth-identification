@@ -40,7 +40,7 @@ For the complete pipeline target-by-target reference, see [`docs/pipeline_refere
 The project goal (Section 1 of [`project_goal.md`](project_goal.md)) defines six core capabilities:
 
 | \# | Capability | Implementation |
-|---------------|------------------------|---------------------------------|
+|------------------|-----------------------|--------------------------------|
 | 1 | Map the AI Factory capital stack | Stage 2: Market Mapping — 5 segments with TAM, CAGR, growth drivers |
 | 2 | Identify public companies with direct revenue exposure | Stage 3: Company Universe — Company Ingestion Agent + FMP/AV enrichment |
 | 3 | Quantify economic moat / differentiation | Stage 4: Moat Agent — Morningstar 5-Source Taxonomy applied to AI Factory context |
@@ -185,7 +185,7 @@ The AI Factory value chain is decomposed into 5 segments derived from Stargate r
 Each company is scored sequentially by 4 independent agents using a **two-pass scoring architecture** (agent reasoning with web search → structured JSON extraction on clean LLM):
 
 | Agent | Dimension | Scale | Measures |
-|-----------------|---------------------|-----------------|-------------------|
+|-----------------|--------------------|-----------------|------------------|
 | Moat Agent | Competitive moat | 0–5 | Lock-in, ecosystem dominance, IP & standards, supply chain scarcity |
 | Margin Agent | Operating margin | 0–5 | Margin level + trend, AI Factory attribution assessment |
 | Growth Agent | Revenue growth | CAGR % | 3Y forecast (base/bull/bear) with AI exposure weighting |
@@ -246,7 +246,7 @@ An anomaly detection pass flags extreme or inconsistent scores (e.g., TAFGS \> 1
 The project goal (Section 4) defines 8 modular agents. The implementation extends this to 10 agents plus an orchestrator, adding a Market Synthesis Agent (to handle the two-pass architecture) and a Critic Agent (for cross-validation quality control).
 
 | Agent | Defined In | Project Goal Mapping | LLM Calls |
-|---------------|---------------|---------------------------|---------------|
+|----------------|----------------|------------------------|----------------|
 | Market Research Agent | `R/agents/agent_definitions.R` | Market Mapping Agent (Section 4) | 5 (one per segment) |
 | Market Synthesis Agent | `R/agents/agent_definitions.R` | *Added* — Structures research into JSON | 1 |
 | Company Ingestion Agent | `R/agents/agent_definitions.R` | Company Ingestion Agent (Section 4) | 1 |
@@ -306,7 +306,7 @@ TAFGS = (Moat Score × Margin Score) × Growth CAGR × (1 - Risk Discount)
 Average of 4 AI Factory-specific dimensions, grounded in the Morningstar 5-Source Taxonomy:
 
 | Dimension | What It Measures | Example |
-|----------------------|---------------------------------|------------------|
+|----------------------|--------------------------------|------------------|
 | AI Factory Architectural Lock-In | Switching costs, proprietary ecosystems | CUDA ecosystem lock-in |
 | AI Factory Ecosystem Dominance | Design wins, reference architectures | NVIDIA AI Enterprise platform |
 | AI Factory IP & Standards Influence | Patents, standard-setting bodies | 800G Ethernet standards |
@@ -349,7 +349,7 @@ Three scenarios are produced (bull \> base \> bear), with the **base case** used
 Sum of 3 risk components, each with a defined range:
 
 | Risk Component | Range | What It Measures |
-|--------------------------|-----------------|-----------------------------|
+|--------------------------|------------------|-----------------------------|
 | Execution Risk | 0–20% | AI Factory product roadmap delivery, management quality |
 | Cyclicality Risk | 0–15% | Sensitivity to hyperscaler CapEx cycles |
 | Concentration Risk | 0–15% | Customer, product, or geographic concentration in AI Factory business |
@@ -359,7 +359,7 @@ Total discount is capped at 50%.
 ### Score Interpretation
 
 | TAFGS Range | Interpretation |
-|---------------------------------|--------------------------------------|
+|----------------------------------|--------------------------------------|
 | \> 100 | Likely score inflation — flagged as anomaly |
 | 60–100 | Exceptional — dominant AI Factory position with strong execution |
 | 30–60 | Strong — meaningful AI Factory exposure with solid fundamentals |
@@ -373,7 +373,7 @@ Total discount is capped at 50%.
 ### External APIs
 
 | Source | Endpoint | Purpose | Rate Limit | Cache Strategy |
-|--------------|--------------|--------------|--------------|----------------|
+|---------------|---------------|---------------|---------------|---------------|
 | FMP (Financial Modeling Prep) | Income statement, balance sheet (stable), shares outstanding (as-reported), profile | Primary financials | 250 calls/day (free) | Permanent per-ticker RDS |
 | Alpha Vantage | INCOME_STATEMENT, BALANCE_SHEET | Backfill for incomplete FMP tickers | 25 calls/day (free) | Permanent except transient failures |
 | tidyquant (Yahoo Finance) | Stock prices | Market cap calculation | No strict limit | Not cached (real-time) |
@@ -515,10 +515,10 @@ export R_CONFIG_ACTIVE=production
 Centralized in `create_llm_config()` (`R/data/data_sources.R`):
 
 | Parameter | Value | Notes |
-|-------------------------------|--------------------|--------------------|
+|-------------------------------|---------------------|---------------------|
 | Provider | Google Gemini | Via `ellmer::chat_google_gemini()` |
 | Model | `gemini-2.5-flash` | Balanced cost/quality for agent workloads |
-| Temperature | 0.2 | Low temperature for consistent, analytical outputs |
+| Temperature | 0 | Low temperature for consistent, analytical outputs |
 | Max Tokens | 16,384 (agents), 32,768 (scoring extraction) | Higher limit for structured JSON extraction |
 
 ------------------------------------------------------------------------
@@ -684,7 +684,7 @@ The `targets` framework caches all intermediate results. If upstream targets hav
 The scoring agents, particularly the Moat Agent, are grounded in established economic and financial frameworks. Full bibliographic references are maintained in [`resources/economics_references/moat_frameworks_reference.md`](../resources/economics_references/moat_frameworks_reference.md).
 
 | Framework | Author | Year | Applied In |
-|--------------------|----------------|----------------|--------------------|
+|-------------------|-----------------|-----------------|-------------------|
 | Competitive Strategy / Competitive Advantage | Porter | 1980, 1985 | Moat Agent: Five Forces, barriers to entry, switching costs, value chain analysis |
 | The Five Competitive Forces That Shape Strategy | Porter | 2008 (HBR) | Moat Agent: structural industry analysis applied to AI semiconductor ecosystem |
 | Berkshire Hathaway Annual Letters | Buffett | 1986–2007 | Moat Agent: durability test (20+ year horizon), widening moat concept, −0.5 adjustment |

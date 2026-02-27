@@ -369,6 +369,77 @@ if (!has_anomalies) cat("_No anomalies flagged._")
 | **FMP** | Financial Modeling Prep — primary financial data source |
 | **AV** | Alpha Vantage — fallback financial data source |
 
+### E — Agent Descriptions
+
+This report is produced by a multi-agent system built on the [mini007](https://github.com/ixicate/mini007) R framework. A **LeadAgent** orchestrates 8 specialized agents, each with a defined role and LLM-backed reasoning.
+
+| Agent | Role | Data Inputs | Key Output |
+|-------|------|-------------|------------|
+| **LeadAgent** | Pure orchestrator — no instructions. Breaks complex prompts into execution plans and delegates to specialist agents. Mediates cross-validation rescoring. | Outputs from specialist agents | Execution plans, synthesized results |
+| **MarketResearchAgent** | AI Infrastructure Market Research Analyst. Searches for current analyst reports, earnings data, and industry forecasts per segment using web search. | Segment definitions (name, description, spend category, TAM share), market context (demand drivers, sizing anchors) | Prose research briefs per segment (TAM, growth drivers, CAGR estimate) |
+| **MarketSynthesisAgent** | Data Synthesis Specialist. Structures prose research briefs into validated JSON with consistency checks (CAGR vs. growth outlook). Uses a separate LLM instance without web search. | 5 prose research briefs from MarketResearchAgent | Structured JSON: segment definitions, TAM, key drivers, CAGR |
+| **CompanyIngestionAgent** | Public Company Research Specialist. Identifies 30–50 publicly traded companies with direct AI Factory revenue exposure across 5 segments. Filters by market cap (>$500M) and AI exposure level. | Market mapping output (segment name, growth outlook, estimated CAGR, TAM estimate, key drivers with evidence and sources) | Structured company universe (ticker, segment, exposure level, rationale) |
+| **MoatAgent** | AI Factory Competitive Advantage Analyst. Scores moat strength across 4 dimensions: lock-in, ecosystem dominance, IP & standards, supply chain bottleneck. Grounded in Morningstar/Porter/Buffett frameworks. Applies Buffett durability adjustment (−0.5) if moat likely erodes within 5 years. | Ticker, segment, market cap tier, exposure rationale; FMP signals: gross margin %, gross margin trend, R&D % of revenue, 3Y revenue CAGR, revenue trend | Moat Score (1–5), dimension breakdown, narrative, key risks |
+| **MarginAgent** | AI Factory Margin Analyst. Scores operating margin profile on a normalized 1–5 scale using FMP financial data. Adjusts ±0.5 for margin trend (>300 bps YoY change). Distinguishes AI Factory pricing power from unrelated margin drivers. | Segment, exposure rationale; FMP signals: current operating margin %, YoY margin change (bps), 3Y margin trend | Margin Score (1–5), current margin %, YoY change, trend, narrative |
+| **GrowthAgent** | AI Factory Revenue Growth Forecaster. Projects 3-year CAGR (2026–2029) using a blended formula: Historical CAGR × (1 − AI Exposure) + Segment CAGR × AI Exposure. Produces base/bull/bear scenarios. | Segment, segment CAGR from market mapping; FMP signals: 3Y historical revenue CAGR, recent revenue trend | Growth CAGR (%), scenario range, AI exposure %, narrative |
+| **RiskAgent** | Investment Risk Analyst. Quantifies risk discount (0–50%) across 3 dimensions: execution (0–20%), cyclicality (0–15%), concentration (0–15%). Considers geopolitical and technology disruption factors. | Segment, market cap tier, exposure rationale | Risk Discount (0–50%), dimension breakdown, narrative, mitigants |
+| **CriticAgent** | TAFGS Cross-Validation Analyst. Reviews scoring consistency across dimensions using defined red-flag rules (e.g., high growth + weak moat, high margin + no moat protection). Fact-checks claims via web search. Returns PASS/FLAG with agent-specific feedback. | Per-company scores and narratives from Moat, Margin, Growth, and Risk agents (subset per checkpoint) | PASS or FLAG, reasoning, flagged agents, feedback for rescoring |
+| **ReportAgent** | Investment Research Writer. Generates institutional-quality narrative sections (executive summary, Tier 1 profiles) from pipeline data. Professional, balanced tone. | Top 5 ranked companies (TAFGS, moat, growth scores), market segment CAGRs, raw scoring narratives from all 4 agents per Tier 1 company | Markdown narrative sections for Quarto rendering |
+
+**Interaction model:** Cross-validation is mediated through LeadAgent (not peer-to-peer). When CriticAgent flags an inconsistency, LeadAgent orchestrates rescoring of the flagged agents with targeted feedback. Each agent operates on a shared Google Gemini LLM instance via `ellmer`.
+
+**Narrative data flow:** Each scoring agent (Moat, Margin, Growth, Risk) produces a raw narrative explaining its score per company. These raw narratives are stored in the pipeline's `validated_scores` output but are not shown directly in this report. Instead, they are fed as context to a separate ReportAgent, which synthesizes them into the Tier 1 company profiles above. The ReportAgent uses a fresh, isolated LLM instance (no web search) to ensure reproducible output. Readers seeking the original per-agent reasoning can inspect `validated_scores` in the pipeline store via `targets::tar_read(validated_scores)`.
+
+**Logging and tracing:** The pipeline captures market mapping conversations (research and synthesis agent chat histories), cross-validation logs (CriticAgent pass/flag decisions and rescore feedback per checkpoint), per-company scoring status and error messages, and raw scoring narratives in `validated_scores`. Financial API responses are persisted in `data/financial_cache/`. However, scoring agent conversations (~320 LLM calls) are not saved — they are reset between companies to avoid ellmer turn validation errors. Console output (`message()`, `cli::cli_alert_*()`) is ephemeral. There is no token/cost tracking, no prompt logging, and no timestamped run history for comparing outputs across pipeline runs.
+
+### F — Limitations / Potential Improvements
+
+Below are some limitations and potential improvements for this project. 
+
+- This report only uses free tools and APIs. Thus, there were limitations. 
+One is the gathering of financial documents. We relied on free tier services of FMP and AV. The former is limited to a few companies, while the latter has very small daily rate limits. This means that we couldn't explore so much companies in this amount of time. Another thing is we also just relied on free credits with Gemini LLM. This means that we were limited to a less performant model. 
+
+- The formulation of TAFGS was not deeply tested. It would have been better if we could perform some backtesting or ground truth validation. Although, this is a bit difficult since we're looking at something new which is AI factory buildouts. Sensitivity analysis may also benefit this project. We need to know how much each score could really influence the final ranking. This would potentially require weighting of the scores.
+
+- Score calibration across runs. Even after setting temperature of the agents to zero, it's still likely that the ranking will vary across runs. Therefore, having multiple runs and measuring the variance would help us know when to trust the output. But for a bit of relief, it's currently not recorded but the top 3 companies seems to be consistent. They vary in their placements but it's usually the same three. 
+
+- There's not much data quality checks from the financial data documents.
+
+- Ensemble scoring. It would be great to have for example 3 different moat agents with slightly different prompts and then take the average. This could potentially fix the variance problem.
+
+
+### G — Financial Data Sources
+
+The pipeline fetches financial data from two APIs, with a third source for stock prices. Alpha Vantage serves as a fallback when FMP data is incomplete. All fetched data is cached as per-ticker RDS files in `data/financial_cache/` and accumulates across runs.
+
+**Financial Modeling Prep (FMP) — Primary**
+
+| Endpoint | Data | Period |
+|----------|------|--------|
+| `income-statement` | Revenue, operating income, net income, EPS, etc. | Annual, up to 5 years |
+| `balance-sheet` | Total assets, liabilities, equity, cash, debt, etc. | Annual, up to 5 years |
+| `shares-outstanding` | Shares outstanding history | Up to 5 years |
+| `profile` | Market cap, sector, industry, description, exchange | Current snapshot |
+
+Free tier limit: 250 API calls/day.
+
+**Alpha Vantage (AV) — Fallback**
+
+| Endpoint | Data | Period |
+|----------|------|--------|
+| `INCOME_STATEMENT` | Revenue, operating income, net income, etc. | Annual |
+| `BALANCE_SHEET` | Total assets, liabilities, equity, cash, debt, etc. | Annual |
+
+Free tier limit: 5 calls/minute, 25 calls/day. AV data is normalized to FMP's schema via `av_normalize_to_fmp_schema()` so downstream code is source-agnostic.
+
+**tidyquant / Yahoo Finance — Stock Prices**
+
+| Source | Data | Period |
+|--------|------|--------|
+| `tq_get()` | Daily OHLCV (open, high, low, close, volume) | Variable |
+
+Used for stock price context in scoring prompts. Not cached via the financial cache system.
+
 ---
 
 _Report generated `r format(Sys.time(), "%Y-%m-%d %H:%M %Z")` · AI Factory Growth Equity Pipeline_

@@ -17,3 +17,7 @@ data/processed/
 # Quarto report outputs (rendered HTML/PDF and data RDS)
 reports/report_data/
 reports/*.html
+
+# Quarto/pandoc render artifacts
+docs/*_files/
+docs/*.html

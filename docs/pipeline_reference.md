@@ -5,7 +5,7 @@ Detailed documentation for the 7-stage `targets` pipeline. For code, see [`_targ
 ## Quick Reference
 
 | \# | Target | Stage | Uses LLM? | Description |
-|---|--------|-------|-----------|-------------|
+|---------------|---------------|---------------|---------------|---------------|
 | 1 | `gemini_llm` | 1 - Setup | -- | Initialize Google Gemini LLM instance via ellmer |
 | 2a | `market_research_agent` | 1 - Setup | -- | Market Research Agent with web search for per-segment research briefs |
 | 2b | `market_synthesis_agent` | 1 - Setup | -- | Market Synthesis Agent (own LLM) for structuring research into JSON |
@@ -252,11 +252,11 @@ Validation behavior is config-driven to control LLM costs:
 
 | Config Profile | Checkpoints | Max Iterations | Rescore on Flag | LLM calls/company |
 |---------------|---------------|---------------|---------------|---------------|
-| default        | pre_ranking | 1              | no              | 1                 |
-| development    | pre_ranking, post_margin, post_growth, pre_ranking | 1 | no | 4 |
-| ci             | pre_ranking | 1              | no              | 1                 |
-| integration    | all 4       | 2              | yes             | 4-12              |
-| production     | all 4       | 2              | yes             | 4-12              |
+| default | pre_ranking | 1 | no | 1 |
+| development | pre_ranking, post_margin, post_growth, pre_ranking | 1 | no | 4 |
+| ci | pre_ranking | 1 | no | 1 |
+| integration | all 4 | 2 | yes | 4-12 |
+| production | all 4 | 2 | yes | 4-12 |
 
 **Note:** The `development` profile has a duplicate `pre_ranking` entry in `config.yml` (appears both first and last). This is likely a config bug — the duplicate is harmless but should be cleaned up.
 
@@ -276,7 +276,7 @@ When `rescore_on_flag` is enabled: checkpoint flags inconsistency --\> `rescore_
 
 ### TAFGS Formula
 
-```
+```         
 TAFGS = (Moat Score x Margin Score) x Growth CAGR x (1 - Risk Discount)
 ```
 
@@ -313,9 +313,9 @@ Ranking is purely quantitative. LLM was used upstream in Stages 4-5 to generate 
 
 Stage 7 uses a three-target design:
 
-1. **`final_report`** — Packages all pipeline outputs into a named R list. Acts as a HITL checkpoint before the LLM reporting calls.
-2. **`report_narratives`** — Invokes ReportAgent for 6 targeted LLM calls: one executive summary and one profile per Tier 1 company (ranks 1–5). Saves a combined data RDS for the Quarto template.
-3. **`ai_factory_report`** — Renders `reports/ai_factory_report.qmd` via `tarchetypes::tar_quarto()` into a self-contained HTML file.
+1.  **`final_report`** — Packages all pipeline outputs into a named R list. Acts as a HITL checkpoint before the LLM reporting calls.
+2.  **`report_narratives`** — Invokes ReportAgent for 6 targeted LLM calls: one executive summary and one profile per Tier 1 company (ranks 1–5). Saves a combined data RDS for the Quarto template.
+3.  **`ai_factory_report`** — Renders `reports/ai_factory_report.qmd` via `tarchetypes::tar_quarto()` into a self-contained HTML file.
 
 ### Why LLM? (report_narratives only)
 
@@ -342,7 +342,7 @@ The Stage 1 `report_agent` target (which uses the shared `gemini_llm`) is **not 
 Economic and financial frameworks used in agent design. Full bibliographic references in [`resources/economics_references/moat_frameworks_reference.md`](../resources/economics_references/moat_frameworks_reference.md).
 
 | Framework | Author | Year | Used In |
-|--------------------|------------------|------------------|------------------|
+|-------------------|------------------|------------------|------------------|
 | Competitive Advantage | Porter | 1985 | Moat Agent: barriers to entry, switching costs, cost leadership |
 | The Five Competitive Forces | Porter | 2008 | Moat Agent: structural industry analysis |
 | Berkshire Hathaway Annual Letters | Buffett | 1986-2007 | Moat Agent: durability test, widening/narrowing moat |

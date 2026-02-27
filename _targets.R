@@ -184,7 +184,8 @@ list(
       years = 3,
       parallel = FALSE
     ),
-    age = as.difftime(1, units = "days")
+    age = as.difftime(1, units = "days"),
+    description = "Fetch financial documents from FMP"
   ),
 
   tarchetypes::tar_age(
@@ -193,7 +194,8 @@ list(
       enriched_universe = company_universe_enriched,
       years = 3
     ),
-    age = as.difftime(1, units = "days")
+    age = as.difftime(1, units = "days"),
+    description = "Backfill financial documents from AV"
   ),
 
   tar_target(
@@ -202,7 +204,8 @@ list(
       enriched_universe = company_universe_backfilled,
       require_complete_data = TRUE,
       min_market_cap_billions = 0.5
-    )
+    ),
+    description = "Filter to companies with financial documents"
   ),
 
   # === STAGE 4: SCORING ===
@@ -284,7 +287,8 @@ list(
       scoring_llm = scoring_llm,
       company_universe_final = company_universe_final
       # checkpoints, max_iterations, rescore_on_flag read from config.yml
-    )
+    ),
+    description = "Scores cross-validation and potentially re-scoring"
   ),
 
   # === STAGE 6: RANKING (No LLM) ===
@@ -354,22 +358,26 @@ list(
           !is.na(growth_cagr),
           !is.na(risk_discount)
         )
-    }
+    },
+    description = "Calculate TAFGS"
   ),
 
   tar_target(
     name = ranked_companies,
-    command = rank_companies_by_tafgs(all_tafgs_scores)
+    command = rank_companies_by_tafgs(all_tafgs_scores),
+    description = "Rank companies by TAFGS"
   ),
 
   tar_target(
     name = tafgs_summary,
-    command = create_tafgs_summary_table(ranked_companies)
+    command = create_tafgs_summary_table(ranked_companies),
+    description = "TAFGS Summary"
   ),
 
   tar_target(
     name = anomaly_report,
-    command = identify_tafgs_anomalies(ranked_companies)
+    command = identify_tafgs_anomalies(ranked_companies),
+    description = "Identify anomalies"
   ),
 
   # === STAGE 7: REPORTING (Hybrid: Quarto + LLM narratives) ===
